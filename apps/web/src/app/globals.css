@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+/* Design tokens — Blueprint §15 (dark command-center theme). */
+@theme {
+  --color-bg: #0b1220;
+  --color-surface: #121d2d;
+  --color-surface2: #1a2a40;
+  --color-border: #293b52;
+  --color-text: #f0f5fa;
+  --color-muted: #9fb3c8;
+  --color-primary: #48d1c5;
+  --color-secondary: #9b8afb;
+  --color-success: #4bd49a;
+  --color-warning: #f5b95e;
+  --color-danger: #f06d7a;
+  /* Validated categorical chart series for the dark surface: teal, violet, pink. */
+  --color-series1: #2aaea3;
+  --color-series2: #9b8afb;
+  --color-series3: #e0759a;
+  --font-sans: "Rubik", "Assistant", "Segoe UI", "Noto Sans Hebrew", "Arial Hebrew", Arial, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-primary) 35%, transparent);
+}
+
+*:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-surface2);
+  border-radius: 8px;
+}
+
+.ltr {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.prose-nexus h1 { font-size: 1.35rem; font-weight: 700; margin: 1rem 0 .5rem; }
+.prose-nexus h2 { font-size: 1.15rem; font-weight: 700; margin: 1rem 0 .5rem; color: var(--color-primary); }
+.prose-nexus h3 { font-size: 1rem; font-weight: 600; margin: .75rem 0 .35rem; }
+.prose-nexus p { margin: .4rem 0; line-height: 1.75; }
+.prose-nexus ul { list-style: disc; padding-inline-start: 1.4rem; margin: .4rem 0; }
+.prose-nexus ol { list-style: decimal; padding-inline-start: 1.4rem; margin: .4rem 0; }
+.prose-nexus li { margin: .2rem 0; line-height: 1.7; }
+.prose-nexus code { font-family: var(--font-mono); background: var(--color-surface2); padding: 0 .3rem; border-radius: 4px; font-size: .85em; }
+.prose-nexus a { color: var(--color-primary); text-decoration: underline; }
+.prose-nexus table { width: 100%; border-collapse: collapse; margin: .5rem 0; font-size: .875rem; }
+.prose-nexus th, .prose-nexus td { border: 1px solid var(--color-border); padding: .35rem .5rem; text-align: start; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
