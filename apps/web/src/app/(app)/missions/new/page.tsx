@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { useCan } from "@/components/shell";
@@ -22,6 +23,25 @@ export default function NewMission() {
   const [f, setF] = useState({ title: "", objective: "", engine: "core", scope: "", constraints: "", success: "", deliverables: "", priority: "normal", budget: "", hours: "1" });
   const idem = useRef(crypto.randomUUID());
   const { busy, error, run } = useAction();
+  const [cmd, setCmd] = useState("");
+  const [intake, setIntake] = useState<any>(null);
+  const parse = useAction();
+  const analyze = async () => {
+    const r = await parse.run(() => post("/intake", { text: cmd }));
+    if (!r) return;
+    setIntake(r);
+    const d = r.draft;
+    setF((x) => ({
+      ...x,
+      title: d.title,
+      objective: d.objective,
+      engine: d.engine,
+      priority: d.priority,
+      deliverables: d.deliverables.join("\n"),
+      success: d.success_criteria.join("\n"),
+      constraints: d.constraints.join("\n"),
+    }));
+  };
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
 
   const submit = async (e: React.FormEvent) => {
@@ -47,6 +67,35 @@ export default function NewMission() {
     <div className="mx-auto max-w-5xl">
       <PageHeader title="משימה חדשה" subtitle="תאר את המטרה בשפה חופשית. NEXUS יבנה תוכנית עם משימות-משנה, סוכנים, עלות משוערת וסיכונים — ויבקש את אישורך לפני ביצוע." />
       {!canRun && <Notice tone="warning">! לתפקיד צופה אין הרשאה ליצור משימות.</Notice>}
+
+      <Card title="פקודה חופשית" className="mb-6">
+        <p className="mb-3 text-sm text-muted">כתוב מה אתה צריך במילים שלך. NEXUS ינתב למנוע המתאים וימלא טיוטה בטופס למטה — אתה עורך ומאשר.</p>
+        <div className="flex flex-col gap-2 md:flex-row">
+          <Textarea rows={2} value={cmd} onChange={(e) => setCmd(e.target.value)} placeholder="לדוגמה: תבדוק את החוזה עם הספק ותגיד לי מתי צריך לחדש ומה הסיכונים" />
+          <Button onClick={analyze} busy={parse.busy} disabled={cmd.trim().length < 5 || !canRun} className="md:self-start">
+            נתח ומלא טיוטה
+          </Button>
+        </div>
+        <ErrorBox error={parse.error} />
+        {intake && (
+          <div className="mt-3 space-y-1 text-sm">
+            <div>
+              נותב ל<b>{ENGINE_HE[intake.draft.engine]}</b>
+              {intake.routing.playbook && " · זוהתה פקודה מוכנה"}
+            </div>
+            {intake.notes.map((n: string) => (
+              <div key={n} className="text-muted">
+                {n}
+              </div>
+            ))}
+            {intake.routing.product && (
+              <Link href={`/products/${intake.routing.product}`} className="text-primary hover:underline">
+                פתח את מנוע המוצר המתאים ←
+              </Link>
+            )}
+          </div>
+        )}
+      </Card>
 
       {engines?.playbooks && (
         <Card title="פקודות מוכנות (Playbooks)" className="mb-6">

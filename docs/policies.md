@@ -46,6 +46,14 @@ Agents can be configured up to L3. L4 is never granted to an agent.
 * Rate limits on login/register and mission creation; JSON/multipart-only mutating requests (CSRF guard); security headers on API and web.
 * Cyber engine: defensive only, on assets the workspace owns and has authorized.
 
+## Kill switch (§26)
+
+Admins can stop all AI activity, specific engines, or scheduled workflows (`PUT /api/v1/kill-switch`). The check runs inside `metered_call`, before any model call leaves the system. Affected missions move to *blocked* and resume where they stopped once the switch is released. Every change is audited and raises a notification.
+
+## Access denials (§25)
+
+Every role check that fails records an `access.denied` audit event. Pulse shows these alongside failed logins, hash mismatches and approvals.
+
 ## Data retention
 
-`retention_days` per workspace (owner-only). Implement the purge job before storing regulated data.
+`retention_days` per workspace (owner-only). The worker purges expired operational data once a day and records `retention.purged` with counts. The audit log is append-only and is never purged by the application.

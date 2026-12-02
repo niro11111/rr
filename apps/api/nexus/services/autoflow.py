@@ -19,7 +19,7 @@ from nexus.core.budget import month_spend
 from nexus.core.missions import create_mission
 from nexus.db import utcnow
 from nexus.models import Approval, Job, Workflow, WorkflowRun, Workspace
-from nexus.services import knowledge
+from nexus.services import insights, knowledge
 
 AUTO_DISABLE_AFTER = 3
 
@@ -204,9 +204,14 @@ def scheduler_tick(db: Session) -> int:
     due = db.scalars(select(Workflow).where(Workflow.status == "enabled", Workflow.next_run <= now)).all()
     for wf in due:
         wf.next_run = now + timedelta(minutes=int(wf.trigger.get("every_minutes", 1440)))
+        ws = db.get(Workspace, wf.workspace_id)
+        ks = insights.kill_switch_state(ws) if ws else {}
+        if ks.get("all") or ks.get("workflows"):
+            continue  # section 26 kill switch: skip, keep the schedule
         start_run(db, wf, mode="live", actor="system:scheduler")
     for a in db.scalars(select(Approval).where(Approval.status == "pending", Approval.expires_at <= now)):
         a.status = "expired"
         audit.record(db, workspace_id=a.workspace_id, actor="system:scheduler", action="approval.expired", object_type="approval", object_id=a.id)
+    insights.retention_tick(db)
     db.commit()
     return len(due)

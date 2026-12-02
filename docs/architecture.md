@@ -28,6 +28,8 @@ Why a monolith: one deployable, transactional consistency between missions/tasks
 | `services/autoflow.py` | Workflow templates, dry-run gate, retry limits, auto-disable, scheduler tick. |
 | `services/simulation.py` | Cash-flow projection, scenarios, sensitivity, Monte Carlo. |
 | `services/opportunity.py` | Weighted scoring, pipeline stages, evidence-first gate. |
+| `services/products.py` | Ten product engines (§10) as mission templates, playbooks (§31), natural-language intake (§30). |
+| `services/insights.py` | Nexus Pulse: KPIs (§41), observability (§25), failure reports and kill switch (§26), weekly report (§31), retention purge. |
 | `audit.py` | Append-only audit events + notification bus. |
 | `api/` | HTTP routers; explicit serializers (ORM objects are never returned). |
 
@@ -45,6 +47,10 @@ received → planning → awaiting_approval → delegated → running ⇄ (per t
 ## Data
 
 SQLAlchemy 2 models (`models.py`): users, workspaces, memberships, agents, missions, tasks, agent_runs, approvals, audit_events, integrations, documents, knowledge_items, usage_events, notifications, workflows, workflow_runs, artifacts (versioned by lineage), opportunities, simulations, jobs, idempotency_records. JSON columns use JSONB on Postgres. Tables are created on startup (`create_all`); add Alembic migrations before the first schema change in production.
+
+## Events (§22)
+
+Domain events (`MissionCreated`, `PlanApproved`, `TaskAssigned`, `TaskStarted`, `ArtifactCreated`, `ValidationFailed`, `ApprovalRequested`, `ApprovalGranted`, `WorkflowTriggered`, `CostLimitReached`, `MissionCompleted`) are written to the audit log in the same transaction as the change. `GET /api/v1/events?after=<timestamp>` serves them in the envelope `event_id, type, workspace_id, timestamp, actor, object_ref, schema_version, trace_id, data`. Consumers poll and must be idempotent on `event_id`.
 
 ## Scaling notes
 

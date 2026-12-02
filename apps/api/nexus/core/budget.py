@@ -36,6 +36,10 @@ class AgentDisabled(GuardrailError):
     pass
 
 
+class KillSwitchActive(GuardrailError):
+    """Section 26: an operator stopped AI activity for the workspace or an engine."""
+
+
 def authorize_tools(agent: Agent, requested: list[str]) -> list[str]:
     """Allowlist check (acceptance test 3). Raises if any requested tool is outside the agent's scope."""
     allowed = set(agent.tool_scope or [])
@@ -70,6 +74,11 @@ def metered_call(
     mission: Mission | None = None,
     task: Task | None = None,
 ) -> LLMResult:
+    from nexus.services.insights import kill_switch_blocks
+
+    stopped = kill_switch_blocks(workspace, agent.engine) or (kill_switch_blocks(workspace, mission.engine) if mission is not None else None)
+    if stopped:
+        raise KillSwitchActive(stopped)
     if not agent.enabled:
         raise AgentDisabled(f"agent '{agent.key}' is disabled")
     authorize_tools(agent, req.tools)

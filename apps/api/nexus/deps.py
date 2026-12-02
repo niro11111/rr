@@ -34,6 +34,18 @@ class Ctx:
 
     def require(self, minimum: str) -> None:
         if not role_at_least(self.role, minimum):
+            from nexus import audit
+
+            # Section 25: access denials are a security signal. Recorded in a separate session so a
+            # failing request never commits its own partial changes.
+            from nexus.db import SessionLocal
+
+            try:
+                with SessionLocal() as s:
+                    audit.record(s, workspace_id=self.ws_id, actor=self.actor, action="access.denied", object_type="workspace", object_id=self.ws_id, meta={"required": minimum, "role": self.role})
+                    s.commit()
+            except Exception:  # noqa: BLE001 - logging a denial must never mask the 403
+                pass
             raise HTTPException(status.HTTP_403_FORBIDDEN, f"role '{minimum}' or higher required")
 
     def scoped(self, model: type[T]) -> Any:

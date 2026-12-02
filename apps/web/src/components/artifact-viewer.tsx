@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { post } from "@/lib/api";
+import { lineDiff } from "@/lib/diff";
 import { useAction, useApi } from "@/lib/hooks";
 import { CONF_HE, he, when } from "@/lib/i18n";
 import { Markdown } from "./markdown";
@@ -16,6 +17,8 @@ export function ArtifactViewer({ id, onClose }: { id: string | null; onClose: ()
   const { data, error, loading, reload } = useApi<any>(shown ? `/artifacts/${shown}` : null);
   const [editing, setEditing] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [compareWith, setCompareWith] = useState<string | null>(null);
+  const other = useApi<any>(compareWith ? `/artifacts/${compareWith}` : null);
   const can = useCan("operator");
   const act = useAction();
 
@@ -23,6 +26,7 @@ export function ArtifactViewer({ id, onClose }: { id: string | null; onClose: ()
     setCurrent(null);
     setEditing(null);
     setSaved(false);
+    setCompareWith(null);
     onClose();
   };
 
@@ -46,13 +50,49 @@ export function ArtifactViewer({ id, onClose }: { id: string | null; onClose: ()
               <span className="ms-auto flex items-center gap-1">
                 <span className="text-muted">גרסאות:</span>
                 {data.versions.map((v: any) => (
-                  <button key={v.id} onClick={() => setCurrent(v.id)} className={`rounded px-1.5 py-0.5 ${v.id === data.id ? "bg-primary/20 text-primary" : "text-muted hover:text-text"}`}>
+                  <button key={v.id} onClick={() => { setCurrent(v.id); setCompareWith(null); }} className={`rounded px-1.5 py-0.5 ${v.id === data.id ? "bg-primary/20 text-primary" : "text-muted hover:text-text"}`}>
                     v{v.version}
                   </button>
                 ))}
+                <select
+                  aria-label="השווה לגרסה"
+                  value={compareWith ?? ""}
+                  onChange={(e) => setCompareWith(e.target.value || null)}
+                  className="ms-2 rounded border border-border bg-surface2 px-1 py-0.5"
+                >
+                  <option value="">השווה ל…</option>
+                  {data.versions
+                    .filter((v: any) => v.id !== data.id)
+                    .map((v: any) => (
+                      <option key={v.id} value={v.id}>
+                        v{v.version}
+                      </option>
+                    ))}
+                </select>
               </span>
             )}
           </div>
+
+          {compareWith && other.data && editing === null && (
+            <div className="rounded-lg border border-border">
+              <div className="flex items-center justify-between border-b border-border px-3 py-2 text-xs text-muted">
+                <span>
+                  השוואה: v{other.data.version} → v{data.version} · <span className="text-success">+ נוסף</span> · <span className="text-danger">− הוסר</span>
+                </span>
+                <button onClick={() => setCompareWith(null)} className="hover:text-text">
+                  סגור השוואה
+                </button>
+              </div>
+              <pre className="max-h-[45vh] overflow-auto p-3 text-xs leading-relaxed whitespace-pre-wrap" dir="auto">
+                {lineDiff(other.data.version < data.version ? other.data.content : data.content, other.data.version < data.version ? data.content : other.data.content).map((l, i) => (
+                  <div key={i} className={l.op === "add" ? "bg-success/15 text-success" : l.op === "del" ? "bg-danger/15 text-danger line-through" : "text-muted"}>
+                    {l.op === "add" ? "+ " : l.op === "del" ? "− " : "  "}
+                    {l.text}
+                  </div>
+                ))}
+              </pre>
+            </div>
+          )}
 
           {editing !== null ? (
             <div className="space-y-2">

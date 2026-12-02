@@ -29,6 +29,8 @@ export const STATUS_HE: Record<string, string> = {
   connected: "מחובר",
   not_connected: "לא מחובר",
   skipped: "דולג",
+  closed: "נסגרה",
+  auto_disabled: "הושבתה אוטומטית",
 };
 
 export type Tone = "neutral" | "primary" | "secondary" | "success" | "warning" | "danger";
@@ -129,6 +131,9 @@ export const ACTION_HE: Record<string, string> = {
   "auth.login_failed": "התחברות נכשלה",
   "audit.exported": "יומן ביקורת יוצא",
   "mission.audit_exported": "דוח ביקורת משימה יוצא",
+  "access.denied": "גישה נדחתה",
+  "killswitch.changed": "מתג חירום שונה",
+  "retention.purged": "מחיקת נתונים לפי מדיניות שמירה",
 };
 
 export const he = (map: Record<string, string>, k: string | null | undefined) => (k ? (map[k] ?? k) : "—");

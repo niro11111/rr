@@ -21,8 +21,12 @@ An AI operating environment: you give a goal in plain language, NEXUS plans it i
 | **AutoFlow** | אוטומציות מתוזמנות עם dry-run חובה, מגבלת ניסיונות, כיבוי אוטומטי אחרי 3 כשלונות |
 | **ביקורת ועלויות** | יומן append-only, ייצוא CSV, עלויות לפי מודל/מנוע/משימה |
 | **מנועים** | ניהול עסקים, מפעל תוכנה (שער שחרור גרסה), הגנה ואבטחה (מחשבון סיכון) |
+| **מנועי מוצר** | 10 מוצרים (Revenue Detective, TenderPilot, SiteProof, Contract Sentinel, SupplySense, KnowHow Vault, Churn Rescue, SupplyShield, ClaimPilot, Local Empire) — טופס מובנה → משימה עם תוכנית לאישור |
+| **פקודה חופשית** | ניתוב טקסט חופשי למנוע/פקודה מוכנה/מוצר ומילוי טיוטה — בלי עלות AI |
+| **Nexus Pulse** | 9 מדדי הצלחה, שימוש לפי מודל/מנוע, שגיאות וזמני תגובה, תחזית תקציב, אירועי אבטחה, דוחות תקלה ומתג חירום |
+| **סיכום שבועי** | מה הושלם / נתקע / נלמד / עלות / המלצות — נשמר כתוצר עם גרסאות והשוואה ביניהן |
 
-Architecture, policies and runbooks: see [`docs/`](docs/).
+Architecture, policies and runbooks: see [`docs/`](docs/). MVP status, roadmap, risk register and KPIs: [`docs/roadmap.md`](docs/roadmap.md).
 
 ## הרצה מהירה · Quick start
 

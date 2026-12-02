@@ -20,6 +20,7 @@ export default function CommandCenter() {
         subtitle="תמונת מצב: משימות פעילות, אישורים ממתינים, הזדמנויות, תקציב ובריאות המנועים."
         actions={
           <>
+            <LinkButton href="/products">מנועי מוצר</LinkButton>
             <LinkButton href="/opportunities">צייד הזדמנויות</LinkButton>
             <LinkButton href="/missions/new" variant="primary">
               + משימה חדשה

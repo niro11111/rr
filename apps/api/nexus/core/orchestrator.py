@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from nexus import audit
 from nexus.config import get_settings
 from nexus.core import approvals, jobs
-from nexus.core.budget import BudgetExceeded, GuardrailError, metered_call
+from nexus.core.budget import BudgetExceeded, GuardrailError, KillSwitchActive, metered_call
 from nexus.core.missions import is_expired, transition
 from nexus.core.schemas import (
     PLAN_SCHEMA,
@@ -111,7 +111,7 @@ def plan_mission(db: Session, job: Job) -> None:
     )
     try:
         result = metered_call(db, ws, req, agent=agent, mission=m)
-    except BudgetExceeded as e:
+    except (BudgetExceeded, KillSwitchActive) as e:
         _block(db, m, str(e))
         return
     except (LLMRefusal, GuardrailError) as e:
@@ -314,7 +314,7 @@ def execute_task(db: Session, ws: Workspace, m: Mission, task: Task) -> str:
     )
     try:
         result = metered_call(db, ws, req, agent=agent, mission=m, task=task)
-    except BudgetExceeded as e:
+    except (BudgetExceeded, KillSwitchActive) as e:
         task.status = "pending"
         task.attempts -= 1
         _block(db, m, str(e))
@@ -411,7 +411,7 @@ def validate_mission(db: Session, job: Job) -> None:
     try:
         result = metered_call(db, ws, req, agent=auditor, mission=m)
         q = result.data or {}
-    except BudgetExceeded as e:
+    except (BudgetExceeded, KillSwitchActive) as e:
         _block(db, m, f"validation blocked: {e}")
         return
     except LLMError as e:

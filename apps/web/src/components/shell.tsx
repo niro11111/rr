@@ -36,6 +36,8 @@ const NAV: { group: string; items: { href: string; label: string; icon: string }
       { href: "/", label: "מרכז הפיקוד", icon: "◎" },
       { href: "/missions", label: "משימות", icon: "▤" },
       { href: "/approvals", label: "מרכז אישורים", icon: "✓" },
+      { href: "/pulse", label: "Nexus Pulse", icon: "♥" },
+      { href: "/reports", label: "סיכום שבועי", icon: "☰" },
     ],
   },
   {
@@ -47,6 +49,7 @@ const NAV: { group: string; items: { href: string; label: string; icon: string }
       { href: "/engines/business", label: "ניהול עסקים", icon: "▦" },
       { href: "/engines/software", label: "מפעל תוכנה", icon: "⌘" },
       { href: "/engines/cyber", label: "הגנה ואבטחה", icon: "⛨" },
+      { href: "/products", label: "מנועי מוצר", icon: "❖" },
     ],
   },
   {
