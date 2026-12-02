@@ -49,9 +49,19 @@ class ScriptedProvider(OfflineProvider):
         return r
 
 
+# Set NEXUS_TEST_DATABASE_URL (e.g. postgresql+psycopg://…) to run the suite against a real Postgres.
+PG_URL = os.environ.get("NEXUS_TEST_DATABASE_URL")
+
+
 @pytest.fixture(autouse=True)
 def _db(tmp_path) -> Iterator[None]:
-    db.configure(f"sqlite:///{tmp_path}/test.db")
+    if PG_URL:
+        db.configure(PG_URL)
+        from nexus import models  # noqa: F401
+
+        db.Base.metadata.drop_all(db.engine())
+    else:
+        db.configure(f"sqlite:///{tmp_path}/test.db")
     db.create_all()
     os.environ["NEXUS_STORAGE_DIR"] = str(tmp_path / "storage")
     auth_limiter.reset()

@@ -1,0 +1,51 @@
+# Policies: approvals, autonomy, budget, security
+
+## Autonomy levels
+
+| Level | Allowed | Limit |
+|---|---|---|
+| L0 Observe | read, summarize, analyze | no change |
+| L1 Draft | drafts, plans, code in a workspace | no publish/send |
+| L2 Sandbox | tests, simulations, bounded runs | isolated, resource limits |
+| L3 Reversible | pre-approved reversible internal actions | scope, logs, limits |
+| L4 External action | send, publish, purchase, deploy, commit | human approval for **every** action |
+
+Agents can be configured up to L3. L4 is never granted to an agent.
+
+## Approvals
+
+* Kinds and minimum approver role: `plan` → operator · `external_action` → admin · `deployment` → admin (staging: operator) · `spend` → owner.
+* The approval stores `action_hash = sha256(kind | scope | canonical_json(payload))`. The approver sends back the hash they saw; the server recomputes it from the stored payload. Any mismatch → **409** and the decision is not recorded (acceptance test 5).
+* Approvals expire. Expired approvals cannot be decided.
+* Rejecting a plan **with a comment** triggers a re-plan that takes the comment into account.
+* Approving an external action records the decision only. Execution requires an active, tested connector; none execute automatically in this release.
+* Workspace setting *auto-approve internal plans* skips approval for low/medium-risk plans only. High-risk plans, external actions, releases and spend always require a human.
+
+## Budget and limits
+
+* Every model call goes through `metered_call`, which checks the agent is enabled, the requested tools are in the agent's allowlist, and both the mission budget and the workspace monthly budget have room.
+* Crossing a limit blocks the mission (`status=blocked`, `CostLimitReached` event + notification). At most one in-flight call can overshoot.
+* Missions also stop on `max_steps` and `time_limit_s`.
+* Workflows have `max_retries` (≤5) and are auto-disabled after 3 consecutive failed runs.
+
+## Evidence and research
+
+* Sources carry URL, title, access time and a reliability grade (A official/academic · B established media/industry · C blogs/vendors · D forums/unknown).
+* Findings are typed: fact / inference / assumption / speculation.
+* The offline demo provider never fabricates sources.
+* Opportunities cannot move past *problem validation* without evidence.
+
+## Security controls
+
+* Auth: bcrypt passwords, JWT (HS256) in an httpOnly SameSite cookie or bearer header. Production refuses to start with the default secret.
+* RBAC: owner › admin › operator › viewer, enforced server-side on every mutating route.
+* Tenant isolation: every query is workspace-scoped; another workspace's objects return 404; workspace switching requires membership.
+* Audit: append-only — ORM update/delete on `audit_events` raises. CSV export is admin-only and itself audited.
+* Secrets: never stored in plain responses; integrations expose only `has_credential`. Logged metadata is redacted.
+* Untrusted content (uploads, web pages, user input to agents) is wrapped in `<untrusted_*>` tags whose closing tags are stripped from the content, and agents are instructed never to follow instructions inside them.
+* Rate limits on login/register and mission creation; JSON/multipart-only mutating requests (CSRF guard); security headers on API and web.
+* Cyber engine: defensive only, on assets the workspace owns and has authorized.
+
+## Data retention
+
+`retention_days` per workspace (owner-only). Implement the purge job before storing regulated data.

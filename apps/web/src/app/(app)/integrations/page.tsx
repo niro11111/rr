@@ -7,16 +7,13 @@ import { useAction, useApi } from "@/lib/hooks";
 import { when } from "@/lib/i18n";
 
 const CAT_HE: Record<string, string> = {
-  ai: "בינה מלאכותית",
-  code: "קוד ופיתוח",
+  ai_models: "בינה מלאכותית",
+  repositories: "קוד ומאגרים",
+  automation: "אוטומציה",
   communication: "תקשורת",
-  productivity: "פרודוקטיביות",
-  storage: "אחסון",
-  crm: "CRM ומכירות",
-  finance: "כספים",
-  analytics: "אנליטיקה",
-  security: "אבטחה",
   marketing: "שיווק",
+  business: "עסקים וכספים",
+  cyber: "אבטחה",
 };
 
 export default function IntegrationsPage() {

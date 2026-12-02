@@ -1,0 +1,50 @@
+# Full INSTINCT NEXUS stack: Postgres + API + background worker + web.
+#   cp .env.example .env   # then set NEXUS_JWT_SECRET (and ANTHROPIC_API_KEY for live AI)
+#   docker compose up --build
+#   open http://localhost:3000
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: nexus
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexus}
+      POSTGRES_DB: nexus
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nexus"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: ./apps/api
+    env_file: .env
+    environment: &apienv
+      NEXUS_DATABASE_URL: postgresql+psycopg://nexus:${POSTGRES_PASSWORD:-nexus}@db:5432/nexus
+      NEXUS_INPROCESS_WORKER: "false"   # the dedicated worker service runs jobs
+      NEXUS_CORS_ORIGINS: '["http://localhost:3000"]'
+    volumes: [storage:/data/storage]
+    depends_on:
+      db: { condition: service_healthy }
+    ports: ["8000:8000"]
+
+  worker:
+    build: ./apps/api
+    command: ["python", "-m", "nexus.workers.runner"]
+    env_file: .env
+    environment: *apienv
+    volumes: [storage:/data/storage]
+    healthcheck: { disable: true }
+    depends_on:
+      api: { condition: service_healthy }
+
+  web:
+    build:
+      context: ./apps/web
+      args: { NEXUS_API_URL: "http://api:8000" }
+    depends_on:
+      api: { condition: service_healthy }
+    ports: ["3000:3000"]
+
+volumes:
+  pgdata:
+  storage:
