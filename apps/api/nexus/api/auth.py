@@ -1,5 +1,11 @@
 from __future__ import annotations
 
+import hashlib
+import logging
+import os
+from datetime import UTC, datetime, timedelta
+
+import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
@@ -63,7 +69,9 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
         raise HTTPException(429, "too many attempts — try again in a minute")
     user = db.scalar(select(User).where(User.email == body.email.lower()))
     if not user or not user.is_active or not verify_password(body.password, user.password_hash):
-        audit.record(db, workspace_id=None, actor="anonymous", action="auth.login_failed", object_type="user", meta={"email": body.email.lower()})
+        audit.record(
+            db, workspace_id=None, actor="anonymous", action="auth.login_failed", object_type="user", meta={"email": body.email.lower()}
+        )
         db.commit()
         raise HTTPException(401, "invalid email or password")
     if mfa.enabled(user):
@@ -77,7 +85,9 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
 def _finish_login(db: Session, user: User, response: Response, *, method: str) -> dict:
     token = create_token(user.id)
     _set_cookie(response, token)
-    audit.record(db, workspace_id=None, actor=f"user:{user.id}", action="auth.login", object_type="user", object_id=user.id, meta={"method": method})
+    audit.record(
+        db, workspace_id=None, actor=f"user:{user.id}", action="auth.login", object_type="user", object_id=user.id, meta={"method": method}
+    )
     db.commit()
     return {"token": token, "user": {"id": user.id, "email": user.email, "name": user.name}}
 
@@ -170,11 +180,114 @@ def logout(response: Response):
 @router.get("/me")
 def me(c: Ctx = Depends(ctx), user: User = Depends(current_user)):
     rows = c.db.execute(
-        select(Workspace.id, Workspace.name, Membership.role).join(Membership, Membership.workspace_id == Workspace.id).where(Membership.user_id == user.id, Membership.status == "active")
+        select(Workspace.id, Workspace.name, Membership.role)
+        .join(Membership, Membership.workspace_id == Workspace.id)
+        .where(Membership.user_id == user.id, Membership.status == "active")
     ).all()
     return {
         "user": {"id": user.id, "email": user.email, "name": user.name, "mfa": mfa.enabled(user)},
-        "workspace": {"id": c.workspace.id, "name": c.workspace.name, "role": c.role, "monthly_budget_usd": c.workspace.monthly_budget_usd, "locale": c.workspace.locale},
+        "workspace": {
+            "id": c.workspace.id,
+            "name": c.workspace.name,
+            "role": c.role,
+            "monthly_budget_usd": c.workspace.monthly_budget_usd,
+            "locale": c.workspace.locale,
+            "require_mfa": bool((c.workspace.settings or {}).get("require_mfa")),
+        },
         "workspaces": [{"id": r[0], "name": r[1], "role": r[2]} for r in rows],
         "ai": provider_status(),
     }
+
+
+# ------------------------------------------------------------------ password reset / change
+class ForgotIn(BaseModel):
+    email: EmailStr
+
+
+def _pw_fingerprint(user: User) -> str:
+    return hashlib.sha256(user.password_hash.encode()).hexdigest()[:16]
+
+
+def reset_token(user: User) -> str:
+    """30-minute token bound to the current password hash: it stops working once the password changes."""
+
+    now = datetime.now(UTC)
+    return jwt.encode(
+        {"sub": user.id, "ph": _pw_fingerprint(user), "iat": now, "exp": now + timedelta(minutes=30), "typ": "reset"},
+        get_settings().jwt_secret,
+        algorithm="HS256",
+    )
+
+
+@router.post("/password/forgot")
+def password_forgot(body: ForgotIn, request: Request, db: Session = Depends(get_db)):
+    """Always answers the same, so it cannot be used to discover which emails are registered."""
+    if not auth_limiter.allow(f"forgot:{_client_key(request)}"):
+        raise HTTPException(429, "too many attempts")
+    user = db.scalar(select(User).where(User.email == body.email.lower()))
+    if user and user.is_active:
+        from nexus.integrations.connectors import CONNECTORS, ConnectorError
+
+        link = f"{os.environ.get('NEXUS_PUBLIC_URL', 'http://localhost:3000').rstrip('/')}/login?reset={reset_token(user)}"
+        sender = os.environ.get("NEXUS_MAIL_FROM", "")
+        try:
+            CONNECTORS["email_smtp"]._send(
+                {"from": sender},
+                user.email,
+                "INSTINCT NEXUS — איפוס סיסמה",  # type: ignore[attr-defined]
+                f"התבקש איפוס סיסמה לחשבון שלך.\n\nלאיפוס (תקף 30 דקות):\n{link}\n\nאם לא ביקשת — התעלם מהודעה זו.",
+            )
+            sent = True
+        except ConnectorError as e:
+            logging.getLogger("nexus.auth").warning("password reset email not sent: %s", e)
+            sent = False
+        audit.record(
+            db,
+            workspace_id=None,
+            actor=f"user:{user.id}",
+            action="auth.password_reset_requested",
+            object_type="user",
+            object_id=user.id,
+            meta={"email_sent": sent},
+        )
+        db.commit()
+    return {"ok": True}
+
+
+class ResetIn(BaseModel):
+    token: str = Field(max_length=2000)
+    password: str = Field(min_length=10, max_length=200)
+
+
+@router.post("/password/reset")
+def password_reset(body: ResetIn, request: Request, db: Session = Depends(get_db)):
+    if not auth_limiter.allow(f"reset:{_client_key(request)}"):
+        raise HTTPException(429, "too many attempts")
+    try:
+        data = jwt.decode(body.token, get_settings().jwt_secret, algorithms=["HS256"])
+    except jwt.PyJWTError:
+        raise HTTPException(400, "the reset link is invalid or expired") from None
+    user = db.get(User, data.get("sub", "")) if data.get("typ") == "reset" else None
+    if user is None or not user.is_active or data.get("ph") != _pw_fingerprint(user):
+        raise HTTPException(400, "the reset link is invalid or expired")
+    user.password_hash = hash_password(body.password)
+    audit.record(db, workspace_id=None, actor=f"user:{user.id}", action="auth.password_reset", object_type="user", object_id=user.id)
+    db.commit()
+    return {"ok": True, "mfa_required": mfa.enabled(user)}
+
+
+class ChangeIn(BaseModel):
+    current_password: str = Field(max_length=200)
+    new_password: str = Field(min_length=10, max_length=200)
+
+
+@router.post("/password/change")
+def password_change(body: ChangeIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if not auth_limiter.allow(f"pwchange:{user.id}:{_client_key(request)}"):
+        raise HTTPException(429, "too many attempts")
+    if not verify_password(body.current_password, user.password_hash):
+        raise HTTPException(401, "current password is wrong")
+    user.password_hash = hash_password(body.new_password)
+    audit.record(db, workspace_id=None, actor=f"user:{user.id}", action="auth.password_changed", object_type="user", object_id=user.id)
+    db.commit()
+    return {"ok": True}

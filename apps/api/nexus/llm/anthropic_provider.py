@@ -60,7 +60,7 @@ class AnthropicProvider:
 
         prompt = req.prompt
         if wants_search:
-            search_msg = self._call(
+            _, search_content = self._call(
                 model,
                 req.system,
                 [{"role": "user", "content": req.prompt}],
@@ -69,8 +69,8 @@ class AnthropicProvider:
                 tools=[{"type": "web_search_20260209", "name": "web_search", "max_uses": s.web_search_max_uses}],
                 totals=totals,
             )
-            notes = "\n".join(b.text for b in search_msg.content if b.type == "text")
-            sources = _extract_sources(search_msg.content)
+            notes = "\n".join(b.text for b in search_content if b.type == "text")
+            sources = _extract_sources(search_content)  # across every resumed (pause_turn) segment
             numbered = "\n".join(f"[S{i + 1}] {src['title']} — {src['url']} (page_age: {src.get('page_age') or 'n/a'})" for i, src in enumerate(sources))
             prompt = (
                 f"{req.prompt}\n\n<research_notes>\n{notes}\n</research_notes>\n"
@@ -78,7 +78,7 @@ class AnthropicProvider:
                 "Cite sources only by their S-number. Never invent a source that is not listed."
             )
 
-        msg = self._call(
+        msg, _ = self._call(
             model,
             req.system,
             [{"role": "user", "content": prompt}],
@@ -108,8 +108,16 @@ class AnthropicProvider:
             sources=sources,
         )
 
+    def ping(self) -> dict:
+        """Smallest real request: proves the key, model access and network path. Costs a fraction of a cent."""
+        s = get_settings()
+        started = time.monotonic()
+        msg = self._send({"model": s.model_low, "max_tokens": 64, "output_config": {"effort": "low"}, "messages": [{"role": "user", "content": "Reply with the single word: ok"}]})
+        return {"model": msg.model, "latency_ms": int((time.monotonic() - started) * 1000), "request_id": getattr(msg, "_request_id", None)}
+
     # ----------------------------------------------------------------- helpers
-    def _call(self, model: str, system: str, messages: list[dict], max_tokens: int, effort: str, *, totals: dict, schema: dict | None = None, tools: list[dict] | None = None) -> Any:
+    def _call(self, model: str, system: str, messages: list[dict], max_tokens: int, effort: str, *, totals: dict, schema: dict | None = None, tools: list[dict] | None = None) -> tuple[Any, list[Any]]:
+        """Send one request, resuming server-tool pauses. Returns the final message and all content blocks."""
         output_config: dict[str, Any] = {"effort": effort}
         if schema:
             output_config["format"] = {"type": "json_schema", "schema": schema}
@@ -127,9 +135,11 @@ class AnthropicProvider:
             kwargs["fallbacks"] = "default"
 
         msg = None
+        content: list[Any] = []
         for _ in range(4):  # resume server-tool turns that pause (pause_turn)
             msg = self._send(kwargs)
             _accumulate(totals, msg.usage)
+            content.extend(msg.content or [])
             if msg.stop_reason == "refusal":
                 category = getattr(getattr(msg, "stop_details", None), "category", None)
                 raise LLMRefusal(f"model declined the request (category: {category})")
@@ -138,7 +148,7 @@ class AnthropicProvider:
             kwargs["messages"] = kwargs["messages"] + [{"role": "assistant", "content": msg.content}]
         if msg is not None and msg.stop_reason == "max_tokens" and schema:
             raise LLMError("output truncated at max_tokens")
-        return msg
+        return msg, content
 
     def _send(self, kwargs: dict) -> Any:
         try:

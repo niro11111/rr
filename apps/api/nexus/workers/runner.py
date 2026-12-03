@@ -70,7 +70,9 @@ class Worker:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    dbmod.create_all()
+    from nexus import migrate
+
+    migrate.upgrade()
     w = Worker()
     w.start()
     stop = threading.Event()

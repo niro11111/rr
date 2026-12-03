@@ -5,12 +5,13 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api, post, setWorkspaceId } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
+import { SecurityCard } from "@/components/security-card";
 import { ago, ROLE_HE } from "@/lib/i18n";
 import { Badge, cx } from "./ui";
 
 export type Me = {
-  user: { id: string; email: string; name: string };
-  workspace: { id: string; name: string; role: string; monthly_budget_usd: number; locale: string };
+  user: { id: string; email: string; name: string; mfa?: boolean };
+  workspace: { id: string; name: string; role: string; monthly_budget_usd: number; locale: string; require_mfa?: boolean };
   workspaces: { id: string; name: string; role: string }[];
   ai: { provider: string; live: boolean; model_high: string; model_low: string; web_search: boolean };
 };
@@ -34,6 +35,7 @@ const NAV: { group: string; items: { href: string; label: string; icon: string }
     group: "פיקוד",
     items: [
       { href: "/", label: "מרכז הפיקוד", icon: "◎" },
+      { href: "/assistant", label: "Ask NEXUS", icon: "✧" },
       { href: "/missions", label: "משימות", icon: "▤" },
       { href: "/approvals", label: "מרכז אישורים", icon: "✓" },
       { href: "/pulse", label: "Nexus Pulse", icon: "♥" },
@@ -147,6 +149,18 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   const active = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+
+  if (me.workspace.require_mfa && !me.user.mfa) {
+    return (
+      <SessionCtx.Provider value={{ me, reload: load }}>
+        <div className="mx-auto max-w-xl space-y-4 p-6 pt-16">
+          <h1 className="text-xl font-bold">נדרש אימות דו-שלבי</h1>
+          <p className="text-sm text-muted">סביבת העבודה {me.workspace.name} מחייבת אימות דו-שלבי לכל החברים. הפעל אותו כדי להמשיך.</p>
+          <SecurityCard onChange={load} />
+        </div>
+      </SessionCtx.Provider>
+    );
+  }
 
   return (
     <SessionCtx.Provider value={{ me, reload: load }}>

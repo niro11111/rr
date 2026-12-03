@@ -462,3 +462,17 @@ class InboundHook(Base):
     recent: Mapped[list] = mapped_column(JSONType, default=list)  # [{at, key, result, ref}] newest last, max 50
     created_at: Mapped[datetime] = _created()
 
+
+class AssistantThread(Base):
+    """A conversation with Ask NEXUS (grounded Q&A over the workspace)."""
+
+    __tablename__ = "assistant_threads"
+    id: Mapped[str] = _id()
+    workspace_id: Mapped[str] = _ws()
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(300), default="")
+    messages: Mapped[list] = mapped_column(JSONType, default=list)
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+

@@ -43,6 +43,12 @@ jobs:
         env:
           NEXUS_TEST_DATABASE_URL: postgresql+psycopg://nexus:nexus@localhost:5432/nexus_test
         run: uv run pytest -q
+      - name: Migrations match models (Postgres)
+        env:
+          NEXUS_DATABASE_URL: postgresql+psycopg://nexus:nexus@localhost:5432/nexus_mig
+        run: |
+          PGPASSWORD=nexus psql -h localhost -U nexus -d nexus_test -c "CREATE DATABASE nexus_mig"
+          uv run python -m nexus.migrate && uv run python -m nexus.migrate check
 
   web:
     name: Web · lint + typecheck + build

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from typing import ClassVar
 
 from sqlalchemy import select
 
@@ -122,3 +123,95 @@ def test_mfa_enroll_login_recovery_and_disable(client):
     with db.SessionLocal() as s:
         actions = {e.action for e in s.scalars(select(AuditEvent).where(AuditEvent.action.like("auth.mfa%")))}
     assert {"auth.mfa_enabled", "auth.mfa_challenge", "auth.mfa_failed", "auth.mfa_disabled"} <= actions
+
+
+def test_migrations_fresh_and_legacy_database(tmp_path):
+    """Fresh DB → upgrade to head; a DB made by create_all before migrations existed → stamped, nothing lost."""
+    from alembic import command
+    from sqlalchemy import create_engine, inspect, text
+
+    from nexus import migrate
+
+    fresh = f"sqlite:///{tmp_path / 'fresh.db'}"
+    db.configure(fresh)
+    migrate.upgrade()
+    with db.engine().connect() as c:
+        assert "assistant_threads" in inspect(c).get_table_names()
+        assert c.execute(text("select version_num from alembic_version")).scalar() == migrate.BASELINE
+        cfg = migrate.config()
+        cfg.attributes["connection"] = c
+        command.check(cfg)  # models and migrations agree
+
+    legacy = f"sqlite:///{tmp_path / 'legacy.db'}"
+    eng = create_engine(legacy)
+    db.Base.metadata.create_all(eng, tables=[t for n, t in db.Base.metadata.tables.items() if n != "assistant_threads"])
+    with eng.begin() as c:
+        c.execute(text("insert into users (id, email, name, password_hash, profile, is_active, created_at) values ('u1', 'a@b.c', 'A', 'x', '{}', 1, '2026-01-01')"))
+    db.configure(legacy)
+    migrate.upgrade()
+    with db.engine().connect() as c:
+        assert c.execute(text("select email from users where id='u1'")).scalar() == "a@b.c"
+        assert "assistant_threads" in inspect(c).get_table_names()
+        assert c.execute(text("select version_num from alembic_version")).scalar() == migrate.BASELINE
+
+
+class FakeSMTP:
+    sent: ClassVar[list] = []
+
+    def __init__(self, *a):
+        pass
+
+    def login(self, *a):
+        pass
+
+    def send_message(self, msg):
+        FakeSMTP.sent.append(msg)
+
+    def quit(self):
+        pass
+
+
+def test_password_reset_via_email_single_use(client, monkeypatch):
+    import re
+
+    from nexus.integrations import connectors
+
+    monkeypatch.setenv("SMTP_URL", "smtp://u:p@smtp.example.com:587")
+    monkeypatch.setenv("NEXUS_MAIL_FROM", "nexus@example.com")
+    monkeypatch.setattr(connectors, "SMTP_FACTORY", FakeSMTP)
+    FakeSMTP.sent = []
+    h = register(client)
+    assert client.post(f"{H}/auth/password/forgot", json={"email": "nobody@example.com"}).json() == {"ok": True}
+    assert not FakeSMTP.sent  # unknown email: same answer, nothing sent
+    client.post(f"{H}/auth/password/forgot", json={"email": h["email"]})
+    body = FakeSMTP.sent[0].get_content()
+    token = re.search(r"reset=([\w.\-]+)", body).group(1)
+    assert client.post(f"{H}/auth/password/reset", json={"token": token, "password": "brand-new-password-1"}).status_code == 200
+    assert client.post(f"{H}/auth/password/reset", json={"token": token, "password": "another-password-22"}).status_code == 400  # single use
+    assert client.post(f"{H}/auth/login", json={"email": h["email"], "password": "brand-new-password-1"}).status_code == 200
+    assert client.post(f"{H}/auth/login", json={"email": h["email"], "password": "correct-horse-battery"}).status_code == 401
+
+
+def test_password_change_and_require_mfa_policy(client):
+    h = register(client)
+    assert client.post(f"{H}/auth/password/change", json={"current_password": "wrong", "new_password": "xxxxxxxxxxxx"}, headers=h["headers"]).status_code == 401
+    assert client.post(f"{H}/auth/password/change", json={"current_password": "correct-horse-battery", "new_password": "correct-horse-battery-2"}, headers=h["headers"]).status_code == 200
+    # cannot require 2FA before having it yourself (no self-lockout)
+    assert client.patch(f"{H}/settings", json={"require_mfa": True}, headers=h["headers"]).status_code == 409
+    setup = client.post(f"{H}/auth/mfa/setup", headers=h["headers"]).json()
+    client.post(f"{H}/auth/mfa/enable", json={"code": mfa.totp(setup["secret"])}, headers=h["headers"])
+    assert client.patch(f"{H}/settings", json={"require_mfa": True}, headers=h["headers"]).status_code == 200
+    member = register(client)
+    with db.SessionLocal() as s:
+        from nexus.models import Membership
+
+        s.add(Membership(user_id=member["user_id"], workspace_id=h["workspace_id"], role="operator"))
+        s.commit()
+    mh = {**member["headers"], "X-Workspace-Id": h["workspace_id"]}
+    r = client.get(f"{H}/missions", headers=mh)
+    assert r.status_code == 403 and "mfa_setup_required" in r.text
+    me = client.get(f"{H}/auth/me", headers=mh).json()  # auth routes stay open so the UI can guide enrollment
+    assert me["workspace"]["require_mfa"] and not me["user"]["mfa"]
+    s2 = client.post(f"{H}/auth/mfa/setup", headers=mh).json()
+    client.post(f"{H}/auth/mfa/enable", json={"code": mfa.totp(s2["secret"])}, headers=mh)
+    assert client.get(f"{H}/missions", headers=mh).status_code == 200

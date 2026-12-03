@@ -7,7 +7,7 @@ import { post } from "@/lib/api";
 import { useAction, useApi } from "@/lib/hooks";
 
 /** Two-factor authentication (TOTP) for the signed-in user. */
-export function SecurityCard() {
+export function SecurityCard({ onChange }: { onChange?: () => void }) {
   const { data, reload } = useApi<any>("/auth/mfa");
   const act = useAction();
   const [setup, setSetup] = useState<{ secret: string; otpauth_uri: string } | null>(null);
@@ -31,6 +31,14 @@ export function SecurityCard() {
       setSetup(null);
       setCode("");
       reload();
+    }
+  };
+  const [pw, setPw] = useState({ current_password: "", new_password: "" });
+  const [pwOk, setPwOk] = useState(false);
+  const changePw = async () => {
+    if (await act.run(() => post("/auth/password/change", pw))) {
+      setPw({ current_password: "", new_password: "" });
+      setPwOk(true);
     }
   };
   const disable = async () => {
@@ -57,6 +65,11 @@ export function SecurityCard() {
                 <span key={c}>{c}</span>
               ))}
             </div>
+            {onChange && (
+              <Button size="sm" className="mt-2" onClick={onChange}>
+                שמרתי — המשך
+              </Button>
+            )}
           </Notice>
         )}
         {!data?.enabled && !setup && (
@@ -97,6 +110,23 @@ export function SecurityCard() {
             <Button variant="danger" onClick={disable} busy={act.busy} disabled={!password || code.length < 6}>
               כבה
             </Button>
+          </div>
+        )}
+        {!onChange && (
+          <div className="space-y-2 border-t border-border pt-3">
+            <div className="font-semibold">החלפת סיסמה</div>
+            <div className="flex flex-wrap items-end gap-2">
+              <Field label="סיסמה נוכחית">
+                <Input type="password" autoComplete="current-password" value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} className="ltr w-44" />
+              </Field>
+              <Field label="סיסמה חדשה (10+ תווים)">
+                <Input type="password" autoComplete="new-password" minLength={10} value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} className="ltr w-44" />
+              </Field>
+              <Button onClick={changePw} busy={act.busy} disabled={!pw.current_password || pw.new_password.length < 10}>
+                החלף
+              </Button>
+            </div>
+            {pwOk && <Notice tone="success">✓ הסיסמה הוחלפה</Notice>}
           </div>
         )}
       </div>

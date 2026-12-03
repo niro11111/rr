@@ -325,11 +325,20 @@ def test_integration(integration_id: str, c: Ctx = Depends(ctx)):
     if i.provider == "anthropic":
         i.last_test = utcnow()
         ok = provider_status()["live"]
-        i.status = "connected" if ok else "not_connected"
-        i.last_error = "" if ok else "ANTHROPIC_API_KEY is not set on the API server"
+        detail: dict = {}
+        if ok:
+            from nexus.llm.anthropic_provider import AnthropicProvider
+            from nexus.llm.provider import LLMError
+
+            try:
+                detail = AnthropicProvider.shared().ping()  # a real request, not just "a key is set"
+            except LLMError as e:
+                ok, detail = False, {"error": str(e)[:300]}
+        i.status = "connected" if ok else ("error" if detail.get("error") else "not_connected")
+        i.last_error = "" if ok else (detail.get("error") or "ANTHROPIC_API_KEY is not set on the API server")
         if ok:
             i.last_health = utcnow()
-        audit.record(c.db, workspace_id=c.ws_id, actor=c.actor, action="integration.tested", object_type="integration", object_id=i.id, meta={"provider": i.provider, "status": i.status})
+        audit.record(c.db, workspace_id=c.ws_id, actor=c.actor, action="integration.tested", object_type="integration", object_id=i.id, meta={"provider": i.provider, "status": i.status, **{k: v for k, v in detail.items() if k != "error"}})
     else:
         integrations.test(c.db, c.workspace, i, c.actor)
     c.db.commit()
@@ -407,6 +416,7 @@ class SettingsPatch(BaseModel):
     locale: str | None = Field(default=None, pattern="^(he|en)$")
     auto_approve_internal_plans: bool | None = None
     default_mission_budget_usd: float | None = Field(default=None, ge=0.01, le=500)
+    require_mfa: bool | None = None
 
 
 class MemberIn(BaseModel):
@@ -439,7 +449,13 @@ def patch_settings(body: SettingsPatch, c: Ctx = Depends(ctx)):
     for k in ("name", "monthly_budget_usd", "retention_days", "locale"):
         if k in data:
             setattr(ws, k, data[k])
-    flags = {k: data[k] for k in ("auto_approve_internal_plans", "default_mission_budget_usd") if k in data}
+    if "require_mfa" in data:
+        from nexus import mfa
+
+        c.require("owner")
+        if data["require_mfa"] and not mfa.enabled(c.user):
+            raise HTTPException(409, "turn on two-factor for your own account first")
+    flags = {k: data[k] for k in ("auto_approve_internal_plans", "default_mission_budget_usd", "require_mfa") if k in data}
     if flags:
         ws.settings = {**ws.settings, **flags}
     audit.record(c.db, workspace_id=c.ws_id, actor=c.actor, action="settings.updated", object_type="workspace", object_id=ws.id, meta=data)

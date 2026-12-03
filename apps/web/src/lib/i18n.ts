@@ -154,6 +154,10 @@ export const ACTION_HE: Record<string, string> = {
   "hook.rotated": "טוקן חיבור נכנס הוחלף",
   "hook.deleted": "חיבור נכנס נמחק",
   "hook.received": "התקבל אירוע מבחוץ",
+  "assistant.asked": "שאלה ל-Ask NEXUS",
+  "auth.password_reset_requested": "התבקש איפוס סיסמה",
+  "auth.password_reset": "סיסמה אופסה",
+  "auth.password_changed": "סיסמה הוחלפה",
 };
 
 export const he = (map: Record<string, string>, k: string | null | undefined) => (k ? (map[k] ?? k) : "—");

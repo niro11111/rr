@@ -118,7 +118,9 @@ def verify_user_code(user: User, code: str, *, pending: bool = False) -> str | N
 
 def challenge_token(user_id: str) -> str:
     now = datetime.now(UTC)
-    return jwt.encode({"sub": user_id, "iat": now, "exp": now + timedelta(minutes=5), "typ": "mfa"}, get_settings().jwt_secret, algorithm="HS256")
+    return jwt.encode(
+        {"sub": user_id, "iat": now, "exp": now + timedelta(minutes=5), "typ": "mfa"}, get_settings().jwt_secret, algorithm="HS256"
+    )
 
 
 def read_challenge(token: str) -> str | None:

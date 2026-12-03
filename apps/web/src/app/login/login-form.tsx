@@ -10,6 +10,9 @@ export function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const [mode, setMode] = useState<"login" | "register">("login");
+  const resetToken = params.get("reset");
+  const [forgot, setForgot] = useState(false);
+  const [notice, setNotice] = useState("");
   const [form, setForm] = useState({ email: "", password: "", name: "", workspace_name: "" });
   const [challenge, setChallenge] = useState<string | null>(null);
   const [code, setCode] = useState("");
@@ -41,6 +44,51 @@ export function LoginForm() {
     const res = await run(() => post("/auth/mfa/verify", { mfa_token: challenge, code }));
     if (res) done(res);
   };
+
+  const sendForgot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (await run(() => post("/auth/password/forgot", { email: form.email }))) setNotice("אם הכתובת רשומה, נשלח אליה קישור לאיפוס (תקף 30 דקות).");
+  };
+  const doReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (await run(() => post("/auth/password/reset", { token: resetToken, password: form.password }))) {
+      setNotice("הסיסמה עודכנה. התחבר עם הסיסמה החדשה.");
+      setForm((f) => ({ ...f, password: "" }));
+      router.replace("/login");
+    }
+  };
+
+  if (resetToken)
+    return (
+      <form onSubmit={doReset} className="space-y-4 rounded-2xl border border-border bg-surface p-6">
+        <h2 className="font-semibold">בחירת סיסמה חדשה</h2>
+        <Field label="סיסמה חדשה" hint="לפחות 10 תווים">
+          <Input type="password" required minLength={10} value={form.password} onChange={set("password")} autoComplete="new-password" className="ltr" />
+        </Field>
+        <ErrorBox error={error} />
+        <Button variant="primary" type="submit" busy={busy} className="w-full">
+          עדכן סיסמה
+        </Button>
+      </form>
+    );
+
+  if (forgot)
+    return (
+      <form onSubmit={sendForgot} className="space-y-4 rounded-2xl border border-border bg-surface p-6">
+        <h2 className="font-semibold">שכחתי סיסמה</h2>
+        <Field label="אימייל">
+          <Input type="email" required value={form.email} onChange={set("email")} autoComplete="email" className="ltr text-start" />
+        </Field>
+        <ErrorBox error={error} />
+        {notice && <p className="text-sm text-success">{notice}</p>}
+        <Button variant="primary" type="submit" busy={busy} className="w-full">
+          שלח קישור לאיפוס
+        </Button>
+        <button type="button" className="w-full text-xs text-muted hover:text-text" onClick={() => { setForgot(false); setNotice(""); }}>
+          חזרה להתחברות
+        </button>
+      </form>
+    );
 
   if (challenge)
     return (
@@ -89,6 +137,12 @@ export function LoginForm() {
       <Button variant="primary" type="submit" busy={busy} className="w-full">
         {mode === "login" ? "כניסה" : "יצירת חשבון וסביבת עבודה"}
       </Button>
+      {notice && <p className="text-sm text-success">{notice}</p>}
+      {mode === "login" && (
+        <button type="button" className="w-full text-xs text-muted hover:text-text" onClick={() => setForgot(true)}>
+          שכחתי סיסמה
+        </button>
+      )}
       {mode === "register" && <p className="text-xs text-muted">המשתמש הראשון הופך לבעלים (Owner) של סביבת העבודה. ניתן להוסיף חברי צוות בהגדרות.</p>}
     </form>
   );

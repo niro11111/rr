@@ -122,6 +122,18 @@ class OfflineProvider:
             "next_steps": ["הגדר ANTHROPIC_API_KEY והרץ את המשימה מחדש"],
         }
 
+    def _assistant(self, req: LLMRequest) -> dict:
+        refs = req.context.get("refs", {})
+        found = [f"- {r['title']} [{k}]" for k, r in list(refs.items())[:4]]
+        body = "\n".join(found) if found else "לא נמצא בסביבת העבודה מידע שקשור לשאלה."
+        return {
+            "answer_markdown": f"{DEMO} זו תשובת הדגמה. מה שמצאתי בסביבת העבודה:\n{body}\n\nעם מפתח API אמיתי תתקבל כאן תשובה מנומקת עם ציטוטים.",
+            "citations": list(refs)[:4],
+            "confidence": "low",
+            "follow_ups": ["מה המקורות החסרים כדי לענות בביטחון?"],
+            "suggested_mission": {"title": f"מחקר: {req.context.get('question', '')[:80]}", "objective": req.context.get("question", ""), "engine": "intelligence"} if not found else None,
+        }
+
     def _research(self, req: LLMRequest) -> dict:
         return self._task(req)
 

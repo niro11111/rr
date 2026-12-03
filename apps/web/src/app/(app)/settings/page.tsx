@@ -27,6 +27,7 @@ export default function SettingsPage() {
           retention_days: data.workspace.retention_days,
           default_mission_budget_usd: data.workspace.settings?.default_mission_budget_usd ?? 2,
           auto_approve_internal_plans: !!data.workspace.settings?.auto_approve_internal_plans,
+          require_mfa: !!data.workspace.settings?.require_mfa,
         }
       : null);
 
@@ -38,6 +39,7 @@ export default function SettingsPage() {
     if (isOwner) {
       body.monthly_budget_usd = Number(f.monthly_budget_usd);
       body.retention_days = Number(f.retention_days);
+      body.require_mfa = f.require_mfa;
     }
     const r = await act.run(() => patch("/settings", body));
     if (r) {
@@ -75,6 +77,13 @@ export default function SettingsPage() {
                 <span>
                   <span className="font-medium">אישור אוטומטי לתוכניות פנימיות בסיכון נמוך</span>
                   <span className="block text-xs text-muted">תוכניות בסיכון גבוה, פעולות חיצוניות, שחרורים והוצאות תמיד דורשים אישור אנושי — ללא קשר להגדרה זו.</span>
+                </span>
+              </label>
+              <label className="flex items-start gap-3 rounded-lg border border-border p-3 text-sm">
+                <input type="checkbox" disabled={!isOwner} checked={f.require_mfa} onChange={(e) => setF({ ...f, require_mfa: e.target.checked })} className="mt-1 accent-[var(--color-primary)]" />
+                <span>
+                  <span className="font-medium">חובת אימות דו-שלבי לכל חברי הצוות</span>
+                  <span className="block text-xs text-muted">בעלים בלבד. מי שעוד לא הפעיל יתבקש להפעיל לפני שימוש במערכת. כדי להפעיל, הפעל קודם אימות דו-שלבי לחשבון שלך.</span>
                 </span>
               </label>
               {isAdmin && (

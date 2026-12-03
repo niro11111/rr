@@ -35,3 +35,10 @@
 ## Scaling
 
 Run more `worker` replicas freely. Job claiming uses `SKIP LOCKED`. Before running several `api` replicas, move rate limiting to a shared store.
+
+## Database migrations
+Migrations run automatically when the API or worker starts. To change the schema: edit `nexus/models.py`, then
+`cd apps/api && uv run python -m nexus.migrate revision "what changed"`, review the generated file in
+`nexus/migrations/versions/`, and commit it. `uv run python -m nexus.migrate check` fails if models and migrations disagree.
+Back up the database before deploying a release that contains a new migration.
+

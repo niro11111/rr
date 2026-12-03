@@ -78,3 +78,14 @@ Every role check that fails records an `access.denied` audit event. Pulse shows 
 ## Inbound webhooks
 - Content arriving from outside is untrusted data. It can create a mission draft, a draft knowledge item or a notification — never an approval, an external action or a policy change.
 - Tokens are 256-bit, stored hashed, shown once, rotatable; hooks can be disabled or deleted at any time.
+
+## AI assistant
+- Answers only from workspace context it is given (knowledge items, mission reports) and cites them; context is treated as untrusted data.
+- Every answer goes through the same guardrails as agents: tool allowlist, kill switch, workspace monthly budget, usage record.
+- It cannot take actions or approve anything. A suggested mission is created only when the operator clicks, and its plan follows the normal approval flow.
+
+## Passwords and account recovery
+- Reset links expire after 30 minutes and stop working once the password changes. Requests for unknown emails get the same answer.
+- A reset does not bypass two-factor: sign-in still asks for the code.
+- When the owner requires 2FA, members without it can reach only the enrollment screen.
+

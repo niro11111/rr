@@ -89,4 +89,10 @@ def ctx(request: Request, db: Session = Depends(get_db), user: User = Depends(cu
         raise HTTPException(status.HTTP_404_NOT_FOUND, "workspace not found")
     ws = db.get(Workspace, membership.workspace_id)
     assert ws is not None
+    if (ws.settings or {}).get("require_mfa") and not request.url.path.startswith("/api/v1/auth/"):
+        from nexus import mfa
+
+        if not mfa.enabled(user):
+            # Workspace policy: members must turn on two-factor before using anything else.
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "mfa_setup_required: this workspace requires two-factor authentication")
     return Ctx(db=db, user=user, workspace=ws, role=membership.role)
