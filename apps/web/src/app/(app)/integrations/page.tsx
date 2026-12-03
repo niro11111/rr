@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { InboundHooks } from "@/components/inbound-hooks";
 import { useCan, useSession } from "@/components/shell";
 import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Modal, Notice, PageHeader, Select, StatusBadge, Textarea } from "@/components/ui";
 import { patch, post } from "@/lib/api";
@@ -106,6 +107,7 @@ export default function IntegrationsPage() {
           </Card>
         ))
       )}
+      {canAdmin && <InboundHooks />}
       {open && (
         <ConnectorPanel
           key={open.id}

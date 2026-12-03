@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SecurityCard } from "@/components/security-card";
 import { useCan, useSession } from "@/components/shell";
 import { Button, Card, ErrorBox, Field, Input, Loading, Notice, PageHeader, Select, Table } from "@/components/ui";
 import { patch, post } from "@/lib/api";
@@ -121,6 +122,8 @@ export default function SettingsPage() {
             </form>
           )}
         </Card>
+
+        <SecurityCard />
 
         <Card title="מדיניות אוטונומיה">
           <ul className="space-y-2 text-sm">

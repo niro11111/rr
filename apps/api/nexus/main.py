@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from nexus import audit, db
-from nexus.api import agents, approvals, auth, insights, knowledge, labs, missions, ops
+from nexus.api import agents, approvals, auth, hooks, insights, knowledge, labs, missions, ops
 from nexus.config import get_settings
 from nexus.llm.provider import provider_status
 
@@ -100,7 +100,7 @@ async def unhandled(request: Request, exc: Exception):
     return _error(500, "internal", "internal error", request)
 
 
-for r in (auth.router, missions.router, approvals.router, agents.router, knowledge.router, labs.router, ops.router, insights.router):
+for r in (auth.router, missions.router, approvals.router, agents.router, knowledge.router, labs.router, ops.router, insights.router, hooks.router):
     app.include_router(r, prefix=API_PREFIX)
 
 

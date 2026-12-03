@@ -11,6 +11,8 @@ export function LoginForm() {
   const params = useSearchParams();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [form, setForm] = useState({ email: "", password: "", name: "", workspace_name: "" });
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const [code, setCode] = useState("");
   const { busy, error, run } = useAction();
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -21,12 +23,42 @@ export function LoginForm() {
         ? post("/auth/login", { email: form.email, password: form.password })
         : post("/auth/register", { email: form.email, password: form.password, name: form.name, workspace_name: form.workspace_name || "Instinct" }),
     );
-    if (res) {
-      setWorkspaceId(res.workspace_id ?? null);
-      const next = params.get("next");
-      router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
+    if (res?.mfa_required) {
+      setChallenge(res.mfa_token);
+      return;
     }
+    if (res) done(res);
   };
+
+  const done = (res: any) => {
+    setWorkspaceId(res.workspace_id ?? null);
+    const next = params.get("next");
+    router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
+  };
+
+  const verify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await run(() => post("/auth/mfa/verify", { mfa_token: challenge, code }));
+    if (res) done(res);
+  };
+
+  if (challenge)
+    return (
+      <form onSubmit={verify} className="space-y-4 rounded-2xl border border-border bg-surface p-6">
+        <h2 className="font-semibold">אימות דו-שלבי</h2>
+        <p className="text-sm text-muted">הזן את הקוד בן 6 הספרות מאפליקציית האימות, או אחד מקודי השחזור.</p>
+        <Field label="קוד אימות">
+          <Input autoFocus required inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} className="ltr text-center font-mono tracking-widest" />
+        </Field>
+        <ErrorBox error={error} />
+        <Button variant="primary" type="submit" busy={busy} className="w-full">
+          אמת והיכנס
+        </Button>
+        <button type="button" className="w-full text-xs text-muted hover:text-text" onClick={() => { setChallenge(null); setCode(""); }}>
+          חזרה
+        </button>
+      </form>
+    );
 
   return (
     <form onSubmit={submit} className="space-y-4 rounded-2xl border border-border bg-surface p-6">

@@ -69,3 +69,12 @@ Every role check that fails records an `access.denied` audit event. Pulse shows 
 - Every other outbound action (message, email, issue, workflow trigger) needs a per-action `external_action` approval. The payload hash is re-checked at execution, the kill switch blocks execution, and failures are not retried automatically.
 - Credentials live only in environment variables / a secret manager; the API returns only whether a credential is present.
 - Health checks run every 6 hours and never send messages on their own.
+
+## Two-factor authentication
+- TOTP (RFC 6238), 30-second codes, ±1 step tolerance, each code usable once. The secret is encrypted at rest; recovery codes are stored hashed and are single-use.
+- Sign-in with 2FA: password → short-lived (5 min) challenge token that is not a session → code → session cookie.
+- Disabling 2FA requires the password and a current code. All events are audited (`auth.mfa_*`).
+
+## Inbound webhooks
+- Content arriving from outside is untrusted data. It can create a mission draft, a draft knowledge item or a notification — never an approval, an external action or a policy change.
+- Tokens are 256-bit, stored hashed, shown once, rotatable; hooks can be disabled or deleted at any time.

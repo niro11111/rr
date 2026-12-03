@@ -145,6 +145,15 @@ export const ACTION_HE: Record<string, string> = {
   "integration.action_executed": "פעולה חיצונית בוצעה",
   "integration.action_failed": "פעולה חיצונית נכשלה",
   "integration.action_blocked": "פעולה חיצונית נחסמה",
+  "auth.mfa_challenge": "התבקש קוד אימות",
+  "auth.mfa_failed": "קוד אימות שגוי",
+  "auth.mfa_enabled": "אימות דו-שלבי הופעל",
+  "auth.mfa_disabled": "אימות דו-שלבי כובה",
+  "hook.created": "חיבור נכנס נוצר",
+  "hook.updated": "חיבור נכנס עודכן",
+  "hook.rotated": "טוקן חיבור נכנס הוחלף",
+  "hook.deleted": "חיבור נכנס נמחק",
+  "hook.received": "התקבל אירוע מבחוץ",
 };
 
 export const he = (map: Record<string, string>, k: string | null | undefined) => (k ? (map[k] ?? k) : "—");

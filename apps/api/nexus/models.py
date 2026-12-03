@@ -442,3 +442,23 @@ class IdempotencyRecord(Base):
     endpoint: Mapped[str] = mapped_column(String(200))
     response: Mapped[dict] = mapped_column(JSONType, default=dict)
     created_at: Mapped[datetime] = _created()
+
+
+class InboundHook(Base):
+    """Authenticated inbound webhook: lets an external service (n8n, Make, Zapier, a form, a monitor) push work in."""
+
+    __tablename__ = "inbound_hooks"
+    id: Mapped[str] = _id()
+    workspace_id: Mapped[str] = _ws()
+    name: Mapped[str] = mapped_column(String(120))
+    action: Mapped[str] = mapped_column(String(20), default="notify")  # mission|knowledge|notify
+    engine: Mapped[str] = mapped_column(String(40), default="core")
+    token_hash: Mapped[str] = mapped_column(String(64), index=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    daily_limit: Mapped[int] = mapped_column(Integer, default=20)
+    created_by: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"))
+    uses: Mapped[int] = mapped_column(Integer, default=0)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    recent: Mapped[list] = mapped_column(JSONType, default=list)  # [{at, key, result, ref}] newest last, max 50
+    created_at: Mapped[datetime] = _created()
+

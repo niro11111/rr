@@ -13,8 +13,9 @@ These are the defaults implemented. Each can be changed. Items marked **owner de
 | 7 | Hosting | Docker Compose on one host (Postgres, API, worker, web). | `docker-compose.yml` |
 | 8 | Data retention | 365 days default. A daily purge deletes finished missions (tasks, artifacts, agent runs), notifications, workflow runs and finished jobs older than the limit. The audit log and curated knowledge are kept. **Owner decision** if storing regulated data. | Settings |
 | 9 | Language | Hebrew RTL UI. Agents write prose in Hebrew and keep technical terms, code and URLs in English. | `engines/registry.py` COMMON_RULES |
-| 10 | MFA / SSO | Not implemented (email + password + JWT). Recommended before team rollout. | future |
+| 10 | MFA / SSO | TOTP two-factor per user (authenticator app + 8 single-use recovery codes), optional. SSO not implemented. **Owner decision:** require it for every member. | Settings → אבטחת החשבון |
 | 11 | Emergency stop | Kill switch per workspace, per engine, and for scheduled workflows (admin). Stopped missions become *blocked* and can be resumed. | Nexus Pulse → מתג חירום |
 | 12 | Natural-language intake | Deterministic routing (keywords + playbooks + products), no model cost. The planner refines after the operator confirms. | `services/products.py` |
 | 13 | Continuous learning | Lessons from quality gates (draft until approved) and from human feedback (active at once) are injected into later plans and tasks of the same engine. Auto-approval of machine lessons is off. Lessons never change policy, permissions, budgets or prompts. | Learning page |
 | 14 | Automatic updates | System workflows run on their own: knowledge freshness, cost watch, integration health (6h), learning digest (daily), weekly report. AI-spending knowledge auto-refresh is a draft until enabled. Dependencies update via weekly Dependabot PRs that CI tests and a human merges. | AutoFlow, `.github/dependabot.yml` |
+| 15 | Inbound events | Authenticated inbound webhooks per workspace: create mission (plan waits for approval), draft knowledge, or notify. | Integrations → חיבורים נכנסים |

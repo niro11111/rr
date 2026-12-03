@@ -43,6 +43,21 @@ admin approves; the payload hash is re-verified at execution time and the kill s
 The `integration_health` system workflow tests every connector with a credential every 6 hours (skipping those whose only test
 is sending a message). A connector that drops from connected raises a `danger` notification.
 
+## Inbound webhooks (external → NEXUS)
+Integrations → **חיבורים נכנסים** (admin). Each hook has one fixed action:
+- `mission` — creates a mission in the chosen engine. The plan **always** waits for approval; the body is wrapped as untrusted input.
+- `knowledge` — adds a *draft* knowledge item for review.
+- `notify` — raises a notification (forwarded to enabled channels).
+
+```bash
+curl -X POST https://<your-host>/api/v1/hooks/in/<hook-id> \
+  -H "Content-Type: application/json" -H "X-Nexus-Token: nxh_..." \
+  -d '{"title":"New lead","text":"...","priority":"high","idempotency_key":"crm-123"}'
+```
+Fields: `title`, `text` (or `message`/`body`; otherwise the whole JSON is used), `priority`, `severity` and `link` (notify), `idempotency_key`
+(or `Idempotency-Key` header). Limits: JSON only, 64 KB, 30 calls/min per hook, daily limit per hook (default 20). Missions are
+refused with 423 while the kill switch covers the engine. The token is shown once; rotate it if it leaks. Every call is audited (`hook.received`).
+
 ## Registry-only providers
 WhatsApp Business, Meta Ads, Google Analytics, invoicing, CRM, SIEM and vulnerability scanners appear in the registry without
 an adapter. Use the generic webhook connector + n8n/Make to reach them until a native adapter exists.
