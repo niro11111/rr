@@ -28,6 +28,7 @@ export const STATUS_HE: Record<string, string> = {
   archived: "בארכיון",
   connected: "מחובר",
   not_connected: "לא מחובר",
+  error: "תקלה",
   skipped: "דולג",
   closed: "נסגרה",
   auto_disabled: "הושבתה אוטומטית",
@@ -134,6 +135,16 @@ export const ACTION_HE: Record<string, string> = {
   "access.denied": "גישה נדחתה",
   "killswitch.changed": "מתג חירום שונה",
   "retention.purged": "מחיקת נתונים לפי מדיניות שמירה",
+  "lesson.learned": "המערכת למדה לקח",
+  "lesson.reviewed": "לקח נבדק",
+  "mission.feedback": "משוב על משימה",
+  "integration.configured": "אינטגרציה הוגדרה",
+  "integration.disconnected": "אינטגרציה נותקה",
+  "integration.delivered": "התראה נשלחה לערוץ חיצוני",
+  "integration.delivery_failed": "שליחת התראה נכשלה",
+  "integration.action_executed": "פעולה חיצונית בוצעה",
+  "integration.action_failed": "פעולה חיצונית נכשלה",
+  "integration.action_blocked": "פעולה חיצונית נחסמה",
 };
 
 export const he = (map: Record<string, string>, k: string | null | undefined) => (k ? (map[k] ?? k) : "—");

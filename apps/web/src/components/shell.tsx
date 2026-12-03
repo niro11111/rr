@@ -56,6 +56,7 @@ const NAV: { group: string; items: { href: string; label: string; icon: string }
     group: "מערכת",
     items: [
       { href: "/knowledge", label: "כספת ידע", icon: "▣" },
+      { href: "/learning", label: "למידה", icon: "✦" },
       { href: "/agents", label: "מרכז סוכנים", icon: "◉" },
       { href: "/autoflow", label: "AutoFlow", icon: "↻" },
       { href: "/audit", label: "ביקורת ועלויות", icon: "≣" },

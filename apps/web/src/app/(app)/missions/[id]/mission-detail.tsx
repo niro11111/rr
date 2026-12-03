@@ -200,8 +200,14 @@ export function MissionDetail({ params }: { params: Promise<{ id: string }> }) {
                   ))}
                 </ul>
                 {m.quality.issues?.length > 0 && <ListBlock title="בעיות שזוהו" items={m.quality.issues} />}
+                {m.quality.lessons_captured > 0 && (
+                  <p className="mt-3 text-xs text-muted">
+                    המערכת הפיקה {m.quality.lessons_captured} לקחים מהבדיקה — <Link href="/learning" className="text-primary hover:underline">למידה</Link>
+                  </p>
+                )}
               </Card>
             )}
+            {["completed", "review", "closed", "failed"].includes(m.status) && can && <FeedbackCard missionId={m.id} history={m.quality?.human_feedback ?? []} onSaved={reload} />}
             <Card title="הגדרת המשימה">
               <dl className="space-y-2 text-sm">
                 {m.scope && <Def k="היקף" v={m.scope} />}
@@ -372,5 +378,48 @@ function TaskGraph({ tasks }: { tasks: any[] }) {
         </div>
       ))}
     </div>
+  );
+}
+
+
+function FeedbackCard({ missionId, history, onSaved }: { missionId: string; history: any[]; onSaved: () => void }) {
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState("");
+  const [done, setDone] = useState(false);
+  const act = useAction();
+  const send = async () => {
+    const r = await act.run(() => post(`/missions/${missionId}/feedback`, { rating, comment }));
+    if (r) {
+      setDone(true);
+      setComment("");
+      setRating(0);
+      onSaved();
+    }
+  };
+  return (
+    <Card title="משוב — המערכת לומדת ממנו">
+      <div className="mb-2 flex gap-1" role="radiogroup" aria-label="דירוג">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} role="radio" aria-checked={rating === n} onClick={() => setRating(n)} className={`h-8 w-8 rounded-lg border text-sm ${rating >= n ? "border-primary bg-primary/20 text-primary" : "border-border text-muted"}`}>
+            {n}
+          </button>
+        ))}
+      </div>
+      <textarea
+        value={comment}
+        onChange={(e) => setComment(e.target.value)}
+        rows={3}
+        placeholder="מה לשפר או מה עבד טוב? המשוב הופך ללקח שיופעל במשימות הבאות של המנוע."
+        className="w-full rounded-lg border border-border bg-surface2 p-2 text-sm"
+      />
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <span className="text-xs text-muted">{history.length > 0 && `${history.length} משובים קודמים`}</span>
+        <Button size="sm" variant="primary" onClick={send} busy={act.busy} disabled={!rating}>
+          שלח משוב
+        </Button>
+      </div>
+      {done && <Notice tone="success">✓ נשמר. ההערה תיושם בתכנון הבא.</Notice>}
+      <ErrorBox error={act.error} />
+    </Card>
   );
 }

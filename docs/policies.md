@@ -57,3 +57,15 @@ Every role check that fails records an `access.denied` audit event. Pulse shows 
 ## Data retention
 
 `retention_days` per workspace (owner-only). The worker purges expired operational data once a day and records `retention.purged` with counts. The audit log is append-only and is never purged by the application.
+
+## Continuous learning
+- Sources: quality-gate scores below 3 and reported issues (machine lessons), plan rejections with a comment, mission ratings with a comment (human lessons).
+- Machine lessons start as **draft** and are applied only after an operator approves them, unless an admin turns on auto-approval. Human lessons are active at once.
+- Repeated lessons are deduplicated and their recurrence counted. Drafts older than 180 days are archived by the daily digest.
+- Active lessons are added to planning and task context as guidance. They cannot override operating rules and never change policies, permissions, budgets, autonomy levels or prompts.
+
+## External channels and actions
+- Enabling **notify** on a connected channel is a standing admin approval for system notifications only.
+- Every other outbound action (message, email, issue, workflow trigger) needs a per-action `external_action` approval. The payload hash is re-checked at execution, the kill switch blocks execution, and failures are not retried automatically.
+- Credentials live only in environment variables / a secret manager; the API returns only whether a credential is present.
+- Health checks run every 6 hours and never send messages on their own.

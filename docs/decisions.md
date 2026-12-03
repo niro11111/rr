@@ -8,7 +8,7 @@ These are the defaults implemented. Each can be changed. Items marked **owner de
 | 2 | Which AI provider/models? | Anthropic. High tier for planning/validation/complex work, low tier for routine tasks. Offline labeled demo when no key is set. | `.env` |
 | 3 | Monthly budget? | $50 per workspace, $2 per mission. **Owner decision.** | Settings |
 | 4 | Auto-approve plans? | Off. Every plan waits for approval. | Settings → auto-approve internal plans (low/medium risk only) |
-| 5 | Which connectors first? | Anthropic only. Others are registry-only until adapters are built. **Owner decision:** pick the first 1–2 (GitHub, email, Slack…). | `docs/runbooks/integrations.md` |
+| 5 | Which connectors first? | Working adapters: Anthropic, webhook, n8n, Slack, Telegram, SMTP email, GitHub. Others are registry-only (reach them through webhook + n8n/Make). **Owner decision:** which channels receive notifications. | `docs/runbooks/integrations.md` |
 | 6 | Knowledge search | Portable text search. Upgrade to pgvector when the vault grows. | `services/knowledge.py` |
 | 7 | Hosting | Docker Compose on one host (Postgres, API, worker, web). | `docker-compose.yml` |
 | 8 | Data retention | 365 days default. A daily purge deletes finished missions (tasks, artifacts, agent runs), notifications, workflow runs and finished jobs older than the limit. The audit log and curated knowledge are kept. **Owner decision** if storing regulated data. | Settings |
@@ -16,3 +16,5 @@ These are the defaults implemented. Each can be changed. Items marked **owner de
 | 10 | MFA / SSO | Not implemented (email + password + JWT). Recommended before team rollout. | future |
 | 11 | Emergency stop | Kill switch per workspace, per engine, and for scheduled workflows (admin). Stopped missions become *blocked* and can be resumed. | Nexus Pulse → מתג חירום |
 | 12 | Natural-language intake | Deterministic routing (keywords + playbooks + products), no model cost. The planner refines after the operator confirms. | `services/products.py` |
+| 13 | Continuous learning | Lessons from quality gates (draft until approved) and from human feedback (active at once) are injected into later plans and tasks of the same engine. Auto-approval of machine lessons is off. Lessons never change policy, permissions, budgets or prompts. | Learning page |
+| 14 | Automatic updates | System workflows run on their own: knowledge freshness, cost watch, integration health (6h), learning digest (daily), weekly report. AI-spending knowledge auto-refresh is a draft until enabled. Dependencies update via weekly Dependabot PRs that CI tests and a human merges. | AutoFlow, `.github/dependabot.yml` |
