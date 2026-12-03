@@ -19,6 +19,7 @@ from nexus.core import (
     jobs,
     orchestrator,  # noqa: F401
 )
+from nexus.integrations import service as _integrations  # noqa: F401  (job handlers)
 from nexus.services import autoflow
 
 log = logging.getLogger("nexus.worker")

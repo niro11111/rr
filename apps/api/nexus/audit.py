@@ -93,17 +93,16 @@ def notify(
     link: str = "",
     user_id: str | None = None,
 ) -> None:
-    db.add(
-        Notification(
-            workspace_id=workspace_id,
-            user_id=user_id,
-            event=event,
-            title=title,
-            body=body,
-            severity=severity,
-            link=link,
-        )
-    )
+    n = Notification(workspace_id=workspace_id, user_id=user_id, event=event, title=title, body=body, severity=severity, link=link)
+    db.add(n)
+    db.flush()
+    # Forward to external channels the admin connected (Slack/Telegram/email/webhook) via the job queue.
+    from nexus.integrations.service import dispatch
+
+    try:
+        dispatch(db, n)
+    except Exception:  # delivery must never break the producer
+        log.exception("notification dispatch failed")
 
 
 def _on_approval_requested(db: Session, ev: AuditEvent) -> None:

@@ -171,3 +171,98 @@ def events(c: Ctx = Depends(ctx), after: datetime | None = None, types: str | No
         ],
         "types": DOMAIN_EVENTS,
     }
+
+
+# ------------------------------------------------------------------ continuous learning
+@router.get("/learning")
+def learning_overview(c: Ctx = Depends(ctx), status: str | None = None):
+    from nexus.models import KnowledgeItem
+    from nexus.services import learning
+
+    q = c.scoped(KnowledgeItem).where(KnowledgeItem.kind == "lesson")
+    if status:
+        q = q.where(KnowledgeItem.status == status)
+    rows = c.db.scalars(q.order_by(KnowledgeItem.created_at.desc()).limit(300)).all()
+    return {
+        "stats": learning.stats(c.db, c.workspace),
+        "items": [
+            {
+                "id": k.id, "title": k.title, "rule": k.content, "status": k.status, "confidence": k.confidence,
+                "engine": next((t for t in k.tags or [] if t in ENGINES), "all"),
+                "source": (k.provenance or {}).get("source"), "occurrences": (k.provenance or {}).get("occurrences", 1),
+                "applied": (k.provenance or {}).get("applied", 0), "mission_id": (k.provenance or {}).get("mission_id"),
+                "created_at": serial.iso(k.created_at),
+            }
+            for k in rows
+        ],
+    }
+
+
+class LessonDecision(BaseModel):
+    status: str = Field(pattern="^(verified|archived|draft)$")
+    rule: str | None = Field(default=None, max_length=4000)
+
+
+@router.patch("/learning/{lesson_id}")
+def decide_lesson(lesson_id: str, body: LessonDecision, c: Ctx = Depends(ctx)):
+    from nexus.models import KnowledgeItem
+
+    c.require("operator")
+    k = c.get(KnowledgeItem, lesson_id)
+    if k.kind != "lesson":
+        raise HTTPException(404, "not found")
+    k.status = body.status
+    if body.rule is not None and body.rule.strip():
+        k.content = body.rule.strip()
+        k.version += 1
+    audit.record(c.db, workspace_id=c.ws_id, actor=c.actor, action="lesson.reviewed", object_type="knowledge_item", object_id=k.id, meta={"status": body.status, "edited": body.rule is not None})
+    c.db.commit()
+    return {"id": k.id, "status": k.status, "rule": k.content}
+
+
+class LessonIn(BaseModel):
+    engine: str = "core"
+    rule: str = Field(min_length=5, max_length=4000)
+
+
+@router.post("/learning", status_code=201)
+def add_lesson(body: LessonIn, c: Ctx = Depends(ctx)):
+    """Teach the system directly: a rule written by a person is active immediately."""
+    from nexus.services import learning
+
+    c.require("operator")
+    if body.engine not in [*ENGINES, "all"]:
+        raise HTTPException(422, "unknown engine")
+    k = learning.record_lesson(c.db, c.workspace, engine=body.engine, title=f"כלל מהמפעיל: {body.rule[:120]}", rule=body.rule, source="human_feedback", human=True, actor=c.actor)
+    c.db.commit()
+    return {"id": k.id if k else None}
+
+
+class LearningSettings(BaseModel):
+    auto_verify_lessons: bool
+
+
+@router.put("/learning/settings")
+def learning_settings(body: LearningSettings, c: Ctx = Depends(ctx)):
+    c.require("admin")
+    c.workspace.settings = {**c.workspace.settings, "auto_verify_lessons": body.auto_verify_lessons}
+    audit.record(c.db, workspace_id=c.ws_id, actor=c.actor, action="settings.updated", object_type="workspace", object_id=c.ws_id, meta={"auto_verify_lessons": body.auto_verify_lessons})
+    c.db.commit()
+    return {"auto_verify_lessons": body.auto_verify_lessons}
+
+
+class FeedbackIn(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    comment: str = Field(default="", max_length=2000)
+
+
+@router.post("/missions/{mission_id}/feedback", status_code=201)
+def mission_feedback(mission_id: str, body: FeedbackIn, c: Ctx = Depends(ctx)):
+    from nexus.models import Mission
+    from nexus.services import learning
+
+    c.require("operator")
+    m = c.get(Mission, mission_id)
+    out = learning.feedback(c.db, c.workspace, m, rating=body.rating, comment=body.comment, actor=c.actor)
+    c.db.commit()
+    return out

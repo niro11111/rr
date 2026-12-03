@@ -7,6 +7,7 @@ from nexus.api import serial
 from nexus.core import approvals as policy
 from nexus.core import orchestrator
 from nexus.deps import Ctx, ctx
+from nexus.integrations import service as integrations
 from nexus.models import Approval
 
 router = APIRouter(prefix="/approvals", tags=["approvals"])
@@ -40,8 +41,9 @@ def _decide(approval_id: str, body: DecisionIn, c: Ctx, approve: bool):
     policy.decide(c.db, a, approve=approve, presented_hash=body.action_hash, user_id=c.user.id, role=c.role, comment=body.comment)
     if a.kind == "plan":
         orchestrator.on_plan_decision(c.db, a, approved=approve, actor=c.actor)
-    # External actions are recorded as approved; execution requires an active, tested connector.
-    # No connector executes automatically in this release (section 24: no fake active connections).
+    if approve and a.kind == "external_action":
+        # Executed by the worker through a connected connector; the payload hash is re-verified there.
+        integrations.on_approved(c.db, a)
     c.db.commit()
     return serial.approval(a)
 

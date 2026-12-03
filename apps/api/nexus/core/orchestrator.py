@@ -28,7 +28,7 @@ from nexus.db import utcnow
 from nexus.engines.registry import DEFAULT_ROLE_BY_ENGINE, ENGINES, ROLES, resolve_role
 from nexus.llm.provider import LLMError, LLMRefusal, LLMRequest
 from nexus.models import Agent, Approval, Artifact, Job, Mission, Task, Workspace
-from nexus.services import knowledge
+from nexus.services import knowledge, learning
 
 log = logging.getLogger("nexus.orchestrator")
 SYSTEM = "system:orchestrator"
@@ -89,10 +89,12 @@ def plan_mission(db: Session, job: Job) -> None:
     roles = "\n".join(f"- {r['key']} ({r['engine']}): {r['mission']}" for r in ROLES.values())
     engines = "\n".join(f"- {k}: {v['desc']}" for k, v in ENGINES.items())
     feedback = job.payload.get("feedback", "")
+    learning_block = learning.lessons_block(db, m.workspace_id, m.engine)
     prompt = (
         f"Plan this mission following the Mission Protocol (Intake → Clarify → Plan).\n\n"
         f"{untrusted('mission', f'Title: {m.title}\nObjective: {m.objective}\nScope: {m.scope}\nConstraints: {m.constraints}\nSuccess criteria: {m.success_criteria}\nPreferred engine: {m.engine}')}\n\n"
         + (f"{untrusted('reviewer_feedback', feedback)}\nRevise the plan to address this feedback.\n\n" if feedback else "")
+        + learning_block
         + f"Available engines:\n{engines}\n\nAvailable roles (use these keys):\n{roles}\n\n"
         f"Rules: at most {s.max_tasks_per_plan} tasks; keys t1, t2, …; depends_on may only reference earlier keys; "
         f"prefer the smallest plan that meets the objective; the last task should synthesize a final deliverable. "
@@ -222,6 +224,9 @@ def on_plan_decision(db: Session, approval: Approval, *, approved: bool, actor: 
         audit.record(db, workspace_id=m.workspace_id, actor=actor, action="PlanApproved", object_type="mission", object_id=m.id, meta={"approval_id": approval.id})
         jobs.enqueue(db, "run_mission", m.id, workspace_id=m.workspace_id, idempotency_key=f"run:{m.id}:approved:{approval.id}")
     elif approval.comment.strip():
+        ws = db.get(Workspace, m.workspace_id)
+        if ws is not None:
+            learning.from_plan_feedback(db, ws, m, approval.comment, actor)
         transition(db, m, "planning", actor=actor, reason="plan rejected with feedback — replanning")
         jobs.enqueue(db, "plan_mission", m.id, workspace_id=m.workspace_id, payload={"feedback": approval.comment}, idempotency_key=f"plan:{m.id}:{approval.id}")
     else:
@@ -284,6 +289,7 @@ def _context_pack(db: Session, m: Mission, task: Task, agent: Agent) -> str:
         f"Your task ({task.key}): {task.title}\n{task.description}\nExpected deliverable: {task.deliverable}\n\n"
         + (f"Outputs of prerequisite tasks:\n{untrusted('prior_outputs', dep_text)}\n\n" if dep_text else "")
         + (f"Relevant knowledge vault items (cite as K-numbers):\n{untrusted('knowledge', kb_text)}\n\n" if kb_text else "")
+        + learning.lessons_block(db, m.workspace_id, task.engine)
         + "Produce the deliverable in content_markdown. Cite sources as S-numbers (web) or K-numbers (vault) in source_refs."
     )
 
@@ -364,6 +370,13 @@ def execute_task(db: Session, ws: Workspace, m: Mission, task: Task) -> str:
     for action in data.get("proposed_actions") or []:
         if action.get("external") or action.get("type") in approvals.EXTERNAL_ACTION_TYPES:
             payload = {"type": action.get("type"), "title": action.get("title"), "description": action.get("description"), "mission_id": m.id, "task": task.key, "destination": "not yet configured — no connector is active"}
+            from nexus.integrations import service as integrations
+
+            routed = integrations.route(db, ws, str(action.get("type", "")))
+            if routed:
+                # A connected connector can perform this after approval. The exact text is part of the hashed payload.
+                text = f"{action.get('title', '')}\n\n{action.get('description', '')}".strip()
+                payload |= {"connector": routed[0], "action": routed[1], "params": {"title": action.get("title", ""), "text": text, "subject": action.get("title", "")}, "destination": integrations.CONNECTORS[routed[0]].title}
             approvals.request_approval(
                 db,
                 workspace_id=m.workspace_id,
@@ -432,6 +445,7 @@ def validate_mission(db: Session, job: Job) -> None:
     q["scores"] = scores
     q["average"] = round(sum(scores.values()) / len(scores), 2)
     m.quality = q
+    q["lessons_captured"] = learning.from_validation(db, ws, m, q)
 
     pending = db.scalars(select(Approval).where(Approval.mission_id == m.id, Approval.status == "pending")).all()
     all_sources = [s for t in tasks for s in t.output.get("sources", [])]

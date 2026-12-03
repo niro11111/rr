@@ -16,6 +16,8 @@ from nexus.core.budget import month_spend, usage_summary
 from nexus.db import utcnow
 from nexus.deps import Ctx, ctx
 from nexus.engines.registry import ENGINES, ROLES
+from nexus.integrations import service as integrations
+from nexus.integrations.connectors import CONNECTORS, ConnectorError
 from nexus.llm.provider import provider_status
 from nexus.models import (
     Agent,
@@ -165,6 +167,8 @@ class WorkflowPatch(BaseModel):
 
 @router.get("/workflows")
 def workflows(c: Ctx = Depends(ctx)):
+    if autoflow.ensure_workflows(c.db, c.ws_id):
+        c.db.commit()
     return {"items": [serial.workflow(w) for w in c.db.scalars(c.scoped(Workflow).order_by(Workflow.name))]}
 
 
@@ -293,35 +297,106 @@ def read_all(c: Ctx = Depends(ctx)):
 
 
 # ------------------------------------------------------------------ integrations
+def _integration_out(c: Ctx, i: Integration) -> dict:
+    conn = CONNECTORS.get(i.provider)
+    out = serial.integration(i)
+    out["adapter"] = conn.public() if conn else None
+    out["has_credential"] = bool(conn and conn.public()["secret_present"]) if conn else (i.provider == "anthropic" and provider_status()["live"])
+    out["config"] = integrations.config(c.workspace, i.provider) if conn else {}
+    return out
+
+
 @router.get("/integrations")
-def integrations(c: Ctx = Depends(ctx)):
+def list_integrations(c: Ctx = Depends(ctx)):
+    integrations.ensure_registry(c.db, c.ws_id)
     rows = c.db.scalars(c.scoped(Integration).order_by(Integration.category, Integration.provider)).all()
     ai = provider_status()
     for i in rows:
         if i.provider == "anthropic":
             i.status = "connected" if ai["live"] else "not_connected"
     c.db.commit()
-    return {"items": [serial.integration(i) for i in rows]}
+    return {"items": [_integration_out(c, i) for i in rows]}
 
 
 @router.post("/integrations/{integration_id}/test")
 def test_integration(integration_id: str, c: Ctx = Depends(ctx)):
     c.require("admin")
     i = c.get(Integration, integration_id)
-    i.last_test = utcnow()
     if i.provider == "anthropic":
-        ai = provider_status()
-        ok = ai["live"]
+        i.last_test = utcnow()
+        ok = provider_status()["live"]
         i.status = "connected" if ok else "not_connected"
         i.last_error = "" if ok else "ANTHROPIC_API_KEY is not set on the API server"
         if ok:
             i.last_health = utcnow()
+        audit.record(c.db, workspace_id=c.ws_id, actor=c.actor, action="integration.tested", object_type="integration", object_id=i.id, meta={"provider": i.provider, "status": i.status})
     else:
-        i.status = "not_connected"
-        i.last_error = "Connector adapter not installed in this release. Configure credentials in the secret store, then add an adapter (see docs/runbooks/integrations.md)."
-    audit.record(c.db, workspace_id=c.ws_id, actor=c.actor, action="integration.tested", object_type="integration", object_id=i.id, meta={"provider": i.provider, "status": i.status})
+        integrations.test(c.db, c.workspace, i, c.actor)
     c.db.commit()
-    return serial.integration(i)
+    return _integration_out(c, i)
+
+
+class ConnectorConfigIn(BaseModel):
+    values: dict[str, str | bool] = Field(default_factory=dict)
+
+
+@router.patch("/integrations/{integration_id}/config")
+def configure_integration(integration_id: str, body: ConnectorConfigIn, c: Ctx = Depends(ctx)):
+    c.require("admin")
+    i = c.get(Integration, integration_id)
+    if i.provider not in CONNECTORS:
+        raise HTTPException(422, "this provider has no adapter yet")
+    cfg = integrations.set_config(c.workspace, i.provider, body.values)
+    audit.record(c.db, workspace_id=c.ws_id, actor=c.actor, action="integration.configured", object_type="integration", object_id=i.id, meta={"provider": i.provider, "config": cfg})
+    c.db.commit()
+    return _integration_out(c, i)
+
+
+@router.post("/integrations/{integration_id}/disconnect")
+def disconnect_integration(integration_id: str, c: Ctx = Depends(ctx)):
+    c.require("admin")
+    i = c.get(Integration, integration_id)
+    i.status, i.disabled_at = "not_connected", utcnow()
+    if i.provider in CONNECTORS:
+        integrations.set_config(c.workspace, i.provider, {"notify": False})
+    audit.record(c.db, workspace_id=c.ws_id, actor=c.actor, action="integration.disconnected", object_type="integration", object_id=i.id, meta={"provider": i.provider})
+    c.db.commit()
+    return _integration_out(c, i)
+
+
+class ActionIn(BaseModel):
+    action: str = Field(max_length=40)
+    title: str = Field(min_length=3, max_length=300)
+    params: dict[str, str] = Field(default_factory=dict)
+
+
+@router.post("/integrations/{integration_id}/actions", status_code=201)
+def request_integration_action(integration_id: str, body: ActionIn, c: Ctx = Depends(ctx)):
+    """Draft an outbound action. It runs only after an admin approves the exact payload."""
+    c.require("operator")
+    i = c.get(Integration, integration_id)
+    if i.status != "connected":
+        raise HTTPException(409, "connector is not connected — run a successful test first")
+    params = {k: v[:20000] for k, v in body.params.items()}
+    a = integrations.request_action(c.db, c.workspace, i.provider, body.action, params, title=body.title, requested_by=c.actor)
+    c.db.commit()
+    return serial.approval(a)
+
+
+@router.post("/integrations/{integration_id}/test-notification")
+def test_notification(integration_id: str, c: Ctx = Depends(ctx)):
+    c.require("admin")
+    i = c.get(Integration, integration_id)
+    conn = CONNECTORS.get(i.provider)
+    if conn is None or not conn.can_notify or i.status != "connected":
+        raise HTTPException(409, "connector is not a connected notification channel")
+    try:
+        conn.notify(integrations.config(c.workspace, i.provider), "התראת בדיקה", "אם קיבלת את זה — ערוץ ההתראות עובד.", "/integrations")
+    except ConnectorError as e:
+        raise HTTPException(502, str(e)) from None
+    audit.record(c.db, workspace_id=c.ws_id, actor=c.actor, action="integration.delivered", object_type="integration", object_id=i.id, meta={"provider": i.provider, "test": True})
+    c.db.commit()
+    return {"ok": True}
 
 
 # ------------------------------------------------------------------ settings & members
