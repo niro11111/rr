@@ -74,4 +74,9 @@ jobs:
     needs: [api, web]
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose build
+      - run: touch .env && docker compose build
+      - name: Production overlay is valid
+        run: |
+          POSTGRES_PASSWORD=ci NEXUS_DOMAIN=nexus.example.com docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
+      - name: Backup script syntax
+        run: bash -n scripts/backup.sh && bash -n scripts/restore.sh

@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 import hashlib
-import logging
-import os
+import secrets
 from datetime import UTC, datetime, timedelta
 
 import jwt
@@ -11,12 +10,12 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from nexus import audit, mfa
+from nexus import audit, mailer, mfa
 from nexus.config import get_settings
 from nexus.db import get_db
 from nexus.deps import COOKIE_NAME, Ctx, ctx, current_user
 from nexus.llm.provider import provider_status
-from nexus.models import Membership, User, Workspace
+from nexus.models import Base, Membership, User, Workspace
 from nexus.security import auth_limiter, create_token, hash_password, verify_password
 from nexus.services.seed import create_workspace
 
@@ -57,9 +56,15 @@ def register(body: RegisterIn, request: Request, response: Response, db: Session
     ws = create_workspace(db, user, body.workspace_name)
     audit.record(db, workspace_id=ws.id, actor=f"user:{user.id}", action="user.registered", object_type="user", object_id=user.id)
     db.commit()
+    sent = send_verification(user)
     token = create_token(user.id)
     _set_cookie(response, token)
-    return {"token": token, "user": {"id": user.id, "email": user.email, "name": user.name}, "workspace_id": ws.id}
+    return {
+        "token": token,
+        "user": {"id": user.id, "email": user.email, "name": user.name, "email_verified": False},
+        "workspace_id": ws.id,
+        "verification_sent": sent,
+    }
 
 
 @router.post("/login")
@@ -185,7 +190,7 @@ def me(c: Ctx = Depends(ctx), user: User = Depends(current_user)):
         .where(Membership.user_id == user.id, Membership.status == "active")
     ).all()
     return {
-        "user": {"id": user.id, "email": user.email, "name": user.name, "mfa": mfa.enabled(user)},
+        "user": {"id": user.id, "email": user.email, "name": user.name, "mfa": mfa.enabled(user), "email_verified": email_verified(user)},
         "workspace": {
             "id": c.workspace.id,
             "name": c.workspace.name,
@@ -208,15 +213,23 @@ def _pw_fingerprint(user: User) -> str:
     return hashlib.sha256(user.password_hash.encode()).hexdigest()[:16]
 
 
+def _purpose_token(user: User, typ: str, minutes: int, **claims) -> str:
+    now = datetime.now(UTC)
+    payload = {"sub": user.id, "iat": now, "exp": now + timedelta(minutes=minutes), "typ": typ, **claims}
+    return jwt.encode(payload, get_settings().jwt_secret, algorithm="HS256")
+
+
+def _read_purpose_token(token: str, typ: str) -> dict | None:
+    try:
+        data = jwt.decode(token, get_settings().jwt_secret, algorithms=["HS256"])
+    except jwt.PyJWTError:
+        return None
+    return data if data.get("typ") == typ else None
+
+
 def reset_token(user: User) -> str:
     """30-minute token bound to the current password hash: it stops working once the password changes."""
-
-    now = datetime.now(UTC)
-    return jwt.encode(
-        {"sub": user.id, "ph": _pw_fingerprint(user), "iat": now, "exp": now + timedelta(minutes=30), "typ": "reset"},
-        get_settings().jwt_secret,
-        algorithm="HS256",
-    )
+    return _purpose_token(user, "reset", 30, ph=_pw_fingerprint(user))
 
 
 @router.post("/password/forgot")
@@ -226,21 +239,11 @@ def password_forgot(body: ForgotIn, request: Request, db: Session = Depends(get_
         raise HTTPException(429, "too many attempts")
     user = db.scalar(select(User).where(User.email == body.email.lower()))
     if user and user.is_active:
-        from nexus.integrations.connectors import CONNECTORS, ConnectorError
-
-        link = f"{os.environ.get('NEXUS_PUBLIC_URL', 'http://localhost:3000').rstrip('/')}/login?reset={reset_token(user)}"
-        sender = os.environ.get("NEXUS_MAIL_FROM", "")
-        try:
-            CONNECTORS["email_smtp"]._send(
-                {"from": sender},
-                user.email,
-                "INSTINCT NEXUS — איפוס סיסמה",  # type: ignore[attr-defined]
-                f"התבקש איפוס סיסמה לחשבון שלך.\n\nלאיפוס (תקף 30 דקות):\n{link}\n\nאם לא ביקשת — התעלם מהודעה זו.",
-            )
-            sent = True
-        except ConnectorError as e:
-            logging.getLogger("nexus.auth").warning("password reset email not sent: %s", e)
-            sent = False
+        sent = mailer.send(
+            user.email,
+            "INSTINCT NEXUS — איפוס סיסמה",
+            f"התבקש איפוס סיסמה לחשבון שלך.\n\nלאיפוס (תקף 30 דקות):\n{mailer.public_url('/login?reset=' + reset_token(user))}\n\nאם לא ביקשת — התעלם מהודעה זו.",
+        )
         audit.record(
             db,
             workspace_id=None,
@@ -263,11 +266,8 @@ class ResetIn(BaseModel):
 def password_reset(body: ResetIn, request: Request, db: Session = Depends(get_db)):
     if not auth_limiter.allow(f"reset:{_client_key(request)}"):
         raise HTTPException(429, "too many attempts")
-    try:
-        data = jwt.decode(body.token, get_settings().jwt_secret, algorithms=["HS256"])
-    except jwt.PyJWTError:
-        raise HTTPException(400, "the reset link is invalid or expired") from None
-    user = db.get(User, data.get("sub", "")) if data.get("typ") == "reset" else None
+    data = _read_purpose_token(body.token, "reset") or {}
+    user = db.get(User, data.get("sub", "")) if data else None
     if user is None or not user.is_active or data.get("ph") != _pw_fingerprint(user):
         raise HTTPException(400, "the reset link is invalid or expired")
     user.password_hash = hash_password(body.password)
@@ -291,3 +291,115 @@ def password_change(body: ChangeIn, request: Request, user: User = Depends(curre
     audit.record(db, workspace_id=None, actor=f"user:{user.id}", action="auth.password_changed", object_type="user", object_id=user.id)
     db.commit()
     return {"ok": True}
+
+
+# ------------------------------------------------------------------ email verification
+def email_verified(user: User) -> bool:
+    return bool((user.profile or {}).get("email_verified_at"))
+
+
+def verify_token(user: User) -> str:
+    """7-day link bound to the address it was sent to, so changing the email invalidates it."""
+    return _purpose_token(user, "verify", 7 * 24 * 60, em=hashlib.sha256(user.email.encode()).hexdigest()[:16])
+
+
+def send_verification(user: User) -> bool:
+    return mailer.send(
+        user.email,
+        "INSTINCT NEXUS — אימות כתובת מייל",
+        f"שלום {user.name},\n\nלאימות כתובת המייל שלך (תקף 7 ימים):\n{mailer.public_url('/login?verify=' + verify_token(user))}\n\nאם לא נרשמת — התעלם מהודעה זו.",
+    )
+
+
+@router.post("/email/resend")
+def email_resend(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if email_verified(user):
+        return {"verified": True, "sent": False}
+    if not auth_limiter.allow(f"verify-resend:{user.id}"):
+        raise HTTPException(429, "too many attempts — try again in a minute")
+    return {"verified": False, "sent": send_verification(user)}
+
+
+class VerifyIn(BaseModel):
+    token: str = Field(max_length=2000)
+
+
+@router.post("/email/verify")
+def email_verify(body: VerifyIn, request: Request, db: Session = Depends(get_db)):
+    if not auth_limiter.allow(f"verify:{_client_key(request)}"):
+        raise HTTPException(429, "too many attempts")
+    data = _read_purpose_token(body.token, "verify") or {}
+    user = db.get(User, data.get("sub", "")) if data else None
+    if user is None or not user.is_active or data.get("em") != hashlib.sha256(user.email.encode()).hexdigest()[:16]:
+        raise HTTPException(400, "the verification link is invalid or expired")
+    if not email_verified(user):
+        user.profile = {**(user.profile or {}), "email_verified_at": datetime.now(UTC).isoformat()}
+        audit.record(db, workspace_id=None, actor=f"user:{user.id}", action="auth.email_verified", object_type="user", object_id=user.id)
+        db.commit()
+    return {"verified": True}
+
+
+# ------------------------------------------------------------------ account deletion (right to erasure)
+def purge_workspace(db: Session, ws_id: str) -> int:
+    """Delete every tenant-owned row of a workspace, children before parents. Returns rows removed.
+    The audit log is append-only and is kept, as with data retention (docs/decisions.md #8)."""
+    removed = 0
+    for table in reversed(Base.metadata.sorted_tables):
+        if "workspace_id" in table.c and table.name not in ("workspaces", "audit_events", "memberships"):
+            removed += db.execute(table.delete().where(table.c.workspace_id == ws_id)).rowcount or 0
+    db.execute(Membership.__table__.delete().where(Membership.workspace_id == ws_id))
+    db.execute(Workspace.__table__.delete().where(Workspace.id == ws_id))
+    return removed
+
+
+class DeleteAccountIn(BaseModel):
+    password: str = Field(max_length=200)
+    code: str | None = Field(default=None, max_length=20)
+    confirm: str = Field(max_length=50)
+
+
+@router.post("/account/delete")
+def delete_account(
+    body: DeleteAccountIn, request: Request, response: Response, user: User = Depends(current_user), db: Session = Depends(get_db)
+):
+    """Erase the account. Workspaces the user owns alone are deleted with all their data;
+    a workspace that still has other members must get a new owner first."""
+    if not auth_limiter.allow(f"delete:{user.id}:{_client_key(request)}"):
+        raise HTTPException(429, "too many attempts")
+    if body.confirm != "DELETE":
+        raise HTTPException(422, "type DELETE to confirm")
+    if not verify_password(body.password, user.password_hash):
+        raise HTTPException(401, "password is wrong")
+    if mfa.enabled(user) and (not body.code or mfa.verify_user_code(user, body.code) is None):
+        raise HTTPException(401, "a valid two-factor code is required")
+    owned = db.scalars(select(Workspace).where(Workspace.owner_id == user.id)).all()
+    blocked = []
+    for ws in owned:
+        others = db.scalar(
+            select(Membership).where(Membership.workspace_id == ws.id, Membership.user_id != user.id, Membership.status == "active")
+        )
+        if others is not None:
+            blocked.append(ws.name)
+    if blocked:
+        raise HTTPException(409, f"transfer ownership first: {', '.join(blocked)}")
+    for ws in owned:
+        purge_workspace(db, ws.id)
+    db.execute(Membership.__table__.delete().where(Membership.user_id == user.id))
+    user_id = user.id
+    user.email = f"deleted-{user_id}@deleted.invalid"
+    user.name = ""
+    user.password_hash = hash_password(secrets.token_urlsafe(32))
+    user.profile = {"deleted_at": datetime.now(UTC).isoformat()}
+    user.is_active = False
+    audit.record(
+        db,
+        workspace_id=None,
+        actor=f"user:{user_id}",
+        action="auth.account_deleted",
+        object_type="user",
+        object_id=user_id,
+        meta={"workspaces_deleted": len(owned)},
+    )
+    db.commit()
+    response.delete_cookie(COOKIE_NAME, path="/")
+    return {"deleted": True, "workspaces_deleted": len(owned)}

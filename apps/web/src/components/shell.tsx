@@ -10,7 +10,7 @@ import { ago, ROLE_HE } from "@/lib/i18n";
 import { Badge, cx } from "./ui";
 
 export type Me = {
-  user: { id: string; email: string; name: string; mfa?: boolean };
+  user: { id: string; email: string; name: string; mfa?: boolean; email_verified?: boolean };
   workspace: { id: string; name: string; role: string; monthly_budget_usd: number; locale: string; require_mfa?: boolean };
   workspaces: { id: string; name: string; role: string }[];
   ai: { provider: string; live: boolean; model_high: string; model_low: string; web_search: boolean };
@@ -63,10 +63,42 @@ const NAV: { group: string; items: { href: string; label: string; icon: string }
       { href: "/autoflow", label: "AutoFlow", icon: "↻" },
       { href: "/audit", label: "ביקורת ועלויות", icon: "≣" },
       { href: "/integrations", label: "אינטגרציות", icon: "⇄" },
+      { href: "/billing", label: "חיוב ומנוי", icon: "₪" },
       { href: "/settings", label: "הגדרות", icon: "⚙" },
     ],
   },
 ];
+
+function VerifyEmailBanner({ email }: { email: string }) {
+  const [state, setState] = useState<"" | "busy" | "sent" | "unsent" | "hidden">("");
+  if (state === "hidden") return null;
+  const resend = async () => {
+    setState("busy");
+    const r = await post<{ sent: boolean; verified: boolean }>("/auth/email/resend").catch(() => null);
+    setState(r?.verified ? "hidden" : r?.sent ? "sent" : "unsent");
+  };
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warning/30 bg-warning/10 px-4 py-2 text-sm text-warning lg:px-8">
+      <span>
+        {state === "sent"
+          ? `נשלח קישור אימות אל ${email}.`
+          : state === "unsent"
+            ? "לא ניתן לשלוח מייל כרגע (שירות הדואר לא הוגדר בשרת)."
+            : `כתובת המייל ${email} עדיין לא אומתה.`}
+      </span>
+      <span className="flex gap-3">
+        {state !== "sent" && (
+          <button className="font-semibold hover:underline disabled:opacity-60" disabled={state === "busy"} onClick={resend}>
+            שלח קישור אימות
+          </button>
+        )}
+        <button className="text-warning/80 hover:underline" onClick={() => setState("hidden")} aria-label="הסתר">
+          ✕
+        </button>
+      </span>
+    </div>
+  );
+}
 
 function Notifications() {
   const [open, setOpen] = useState(false);
@@ -232,6 +264,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </button>
             </div>
           </header>
+          {me.user.email_verified === false && <VerifyEmailBanner email={me.user.email} />}
           <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 lg:px-8">{children}</main>
         </div>
       </div>

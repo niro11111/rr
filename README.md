@@ -30,8 +30,11 @@ An AI operating environment: you give a goal in plain language, NEXUS plans it i
 | **אינטגרציות** | Webhook, n8n, Slack, Telegram, Email (SMTP), GitHub — התראות לערוצים חיצוניים ופעולות יוצאות באישור אנושי בלבד; חיבורים נכנסים (Webhooks) שיוצרים משימות, ידע או התראות |
 | **Ask NEXUS** | עוזר AI שעונה מתוך כספת הידע ודוחות המשימות שלך עם ציטוט לכל טענה, חיפוש רשת אופציונלי, והצעת משימה בלחיצה (התוכנית עדיין באישור) |
 | **אימות דו-שלבי** | TOTP עם QR לאפליקציית אימות + קודי שחזור חד-פעמיים; בעלים יכול לחייב לכל הצוות; איפוס סיסמה במייל |
+| **חשבון ונתונים** | אימות מייל, ניהול צוות והעברת בעלות, ייצוא מלא של הנתונים (JSON), מחיקת חשבון |
+| **חיוב ומנוי** | Stripe Checkout + פורטל לקוח + Webhooks חתומים; תוכניות Free/Pro/Business עם תקרת AI וגודל צוות |
+| **מוכן לייצור** | HTTPS אוטומטי (Caddy), גיבוי יומי מאומת + שחזור, ניטור שגיאות (Sentry), בדיקת עומס, דפי תנאי שימוש ופרטיות |
 
-Architecture, policies and runbooks: see [`docs/`](docs/). MVP status, roadmap, risk register and KPIs: [`docs/roadmap.md`](docs/roadmap.md).
+Launch checklist (what is done, what needs you): [`docs/market-readiness.md`](docs/market-readiness.md). Architecture, policies and runbooks: see [`docs/`](docs/). MVP status, roadmap, risk register and KPIs: [`docs/roadmap.md`](docs/roadmap.md).
 
 ## הרצה מהירה · Quick start
 
@@ -44,6 +47,8 @@ docker compose up --build
 ```
 
 Services: `db` (Postgres 16) · `api` (FastAPI :8000) · `worker` (job queue + scheduler) · `web` (Next.js :3000).
+
+Production with HTTPS and daily backups: `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build` (see [`docs/runbooks/operations.md`](docs/runbooks/operations.md)).
 
 ### Local development
 

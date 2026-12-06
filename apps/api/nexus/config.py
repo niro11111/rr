@@ -12,6 +12,8 @@ class Settings(BaseSettings):
 
     env: str = "development"  # development | test | staging | production
     database_url: str = "sqlite:///./nexus_dev.db"
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
     jwt_secret: str = "dev-only-change-me-please-32-bytes-min"
     jwt_ttl_minutes: int = 60 * 12
     cors_origins: list[str] = ["http://localhost:3000"]

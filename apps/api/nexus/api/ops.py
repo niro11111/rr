@@ -54,12 +54,24 @@ def dashboard(c: Ctx = Depends(ctx)):
     ).all()
     by_day = {str(d): n for d, n in daily}
     activity = [{"day": (since + timedelta(days=i)).strftime("%Y-%m-%d"), "missions": by_day.get((since + timedelta(days=i)).strftime("%Y-%m-%d"), 0)} for i in range(7)]
+    # Two grouped queries instead of two per engine.
+    running_by = dict(
+        db.execute(
+            select(Mission.engine, func.count()).where(Mission.workspace_id == ws, Mission.status.in_(["running", "delegated", "validation", "planning"])).group_by(Mission.engine)
+        ).all()
+    )
+    failed_by = dict(
+        db.execute(
+            select(Mission.engine, func.count())
+            .where(Mission.workspace_id == ws, Mission.status == "failed", Mission.updated_at >= utcnow() - timedelta(days=1))
+            .group_by(Mission.engine)
+        ).all()
+    )
     pulse = []
     for key, meta in ENGINES.items():
         if key == "core":
             continue
-        running = count(c.scoped(Mission).where(Mission.engine == key, Mission.status.in_(["running", "delegated", "validation", "planning"])))
-        failed = count(c.scoped(Mission).where(Mission.engine == key, Mission.status == "failed", Mission.updated_at >= utcnow() - timedelta(days=1)))
+        running, failed = running_by.get(key, 0), failed_by.get(key, 0)
         pulse.append({"engine": key, "name": meta["name"], "he": meta["he"], "running": running, "health": "degraded" if failed else ("active" if running else "idle")})
     recent = db.scalars(c.scoped(Mission).order_by(Mission.updated_at.desc()).limit(6)).all()
     arts = db.scalars(c.scoped(Artifact).order_by(Artifact.created_at.desc()).limit(5)).all()
@@ -471,7 +483,99 @@ def add_member(body: MemberIn, c: Ctx = Depends(ctx)):
         raise HTTPException(404, "user must register first")
     if c.db.scalar(select(Membership).where(Membership.user_id == user.id, Membership.workspace_id == c.ws_id)):
         raise HTTPException(409, "already a member")
+    from nexus import billing
+
+    limit = billing.member_limit(c.workspace)
+    if limit is not None and c.db.scalar(select(func.count()).select_from(Membership).where(Membership.workspace_id == c.ws_id)) >= limit:
+        raise HTTPException(402, f"your plan allows {limit} members — upgrade in Billing")
     c.db.add(Membership(user_id=user.id, workspace_id=c.ws_id, role=body.role))
     audit.record(c.db, workspace_id=c.ws_id, actor=c.actor, action="member.added", object_type="user", object_id=user.id, meta={"role": body.role})
     c.db.commit()
     return {"ok": True}
+
+
+class MemberPatch(BaseModel):
+    role: str = Field(pattern="^(owner|admin|operator|viewer)$")
+
+
+@router.patch("/settings/members/{user_id}")
+def change_member(user_id: str, body: MemberPatch, c: Ctx = Depends(ctx)):
+    """Change a member's role. Making someone owner transfers ownership (owner only); the previous owner becomes admin."""
+    c.require("admin")
+    m = c.db.scalar(select(Membership).where(Membership.user_id == user_id, Membership.workspace_id == c.ws_id))
+    if m is None:
+        raise HTTPException(404, "not a member")
+    if m.role == "owner" or body.role == "owner":
+        c.require("owner")
+    if m.role == "owner" and body.role != "owner":
+        raise HTTPException(409, "a workspace always has an owner — make someone else owner instead")
+    if body.role == "owner" and m.role != "owner":
+        old = c.db.scalar(select(Membership).where(Membership.workspace_id == c.ws_id, Membership.role == "owner"))
+        if old is not None:
+            old.role = "admin"
+        c.workspace.owner_id = user_id
+    m.role = body.role
+    audit.record(
+        c.db,
+        workspace_id=c.ws_id,
+        actor=c.actor,
+        action="member.role_changed",
+        object_type="user",
+        object_id=user_id,
+        meta={"role": body.role},
+    )
+    c.db.commit()
+    return {"ok": True}
+
+
+@router.delete("/settings/members/{user_id}", status_code=204)
+def remove_member(user_id: str, c: Ctx = Depends(ctx)):
+    c.require("admin")
+    m = c.db.scalar(select(Membership).where(Membership.user_id == user_id, Membership.workspace_id == c.ws_id))
+    if m is None:
+        raise HTTPException(404, "not a member")
+    if m.role == "owner":
+        raise HTTPException(409, "the owner cannot be removed — transfer ownership first")
+    if m.role == "admin":
+        c.require("owner")
+    c.db.delete(m)
+    audit.record(c.db, workspace_id=c.ws_id, actor=c.actor, action="member.removed", object_type="user", object_id=user_id)
+    c.db.commit()
+
+
+# Columns that hold credentials or their hashes never leave the server, even in an owner export.
+_EXPORT_SKIP = ("hash", "secret", "token", "password")
+
+
+@router.get("/settings/export")
+def export_workspace(c: Ctx = Depends(ctx)):
+    """Full JSON export of the workspace's data (data portability). Owner only."""
+    import json
+
+    from nexus.models import Base
+
+    c.require("owner")
+    out: dict = {"format": "instinct-nexus-export", "version": 1, "exported_at": utcnow().isoformat(), "workspace": {}, "tables": {}}
+    ws = c.workspace
+    out["workspace"] = {
+        "id": ws.id,
+        "name": ws.name,
+        "settings": ws.settings,
+        "monthly_budget_usd": ws.monthly_budget_usd,
+        "retention_days": ws.retention_days,
+        "locale": ws.locale,
+    }
+    for table in Base.metadata.sorted_tables:
+        if "workspace_id" not in table.c or table.name == "workspaces":
+            continue
+        cols = [col for col in table.c if not any(k in col.name for k in _EXPORT_SKIP)]
+        rows = c.db.execute(select(*cols).where(table.c.workspace_id == c.ws_id)).mappings().all()
+        out["tables"][table.name] = [dict(r) for r in rows]
+    audit.record(c.db, workspace_id=c.ws_id, actor=c.actor, action="workspace.exported", object_type="workspace", object_id=c.ws_id)
+    c.db.commit()
+    body = json.dumps(out, ensure_ascii=False, default=str, indent=1)
+    return StreamingResponse(
+        iter([body]),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="nexus-export-{utcnow():%Y%m%d}.json"'},
+    )

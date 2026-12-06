@@ -1,16 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import { AccountDangerZone } from "@/components/account-danger";
 import { SecurityCard } from "@/components/security-card";
 import { useCan, useSession } from "@/components/shell";
 import { Button, Card, ErrorBox, Field, Input, Loading, Notice, PageHeader, Select, Table } from "@/components/ui";
-import { patch, post } from "@/lib/api";
+import { api, patch, post } from "@/lib/api";
 import { useAction, useApi } from "@/lib/hooks";
 import { he, ROLE_HE } from "@/lib/i18n";
 
 export default function SettingsPage() {
-  const { reload: reloadSession } = useSession();
-  const { data, error, loading, setData } = useApi<any>("/settings");
+  const { me, reload: reloadSession } = useSession();
+  const { data, error, loading, setData, reload } = useApi<any>("/settings");
   const isAdmin = useCan("admin");
   const isOwner = useCan("owner");
   const [localF, setF] = useState<any>(null);
@@ -96,14 +97,58 @@ export default function SettingsPage() {
         </Card>
 
         <Card title="חברי צוות והרשאות">
-          <Table head={["שם", "אימייל", "תפקיד"]}>
-            {data.members.map((m: any) => (
-              <tr key={m.id}>
-                <td className="px-3 py-2">{m.name || "—"}</td>
-                <td className="px-3 py-2 text-xs ltr text-start">{m.email}</td>
-                <td className="px-3 py-2">{he(ROLE_HE, m.role)}</td>
-              </tr>
-            ))}
+          <Table head={["שם", "אימייל", "תפקיד", ""]}>
+            {data.members.map((m: any) => {
+              const self = m.id === me.user.id;
+              const editable = isAdmin && !self && (m.role !== "owner" || isOwner) && (m.role !== "admin" || isOwner);
+              return (
+                <tr key={m.id}>
+                  <td className="px-3 py-2">{m.name || "—"}</td>
+                  <td className="px-3 py-2 text-xs ltr text-start">{m.email}</td>
+                  <td className="px-3 py-2">
+                    {editable && m.role !== "owner" ? (
+                      <Select
+                        aria-label={`תפקיד של ${m.email}`}
+                        value={m.role}
+                        className="w-32"
+                        onChange={async (e) => {
+                          const role = e.target.value;
+                          if (role === "owner" && !confirm(`להעביר את הבעלות ל-${m.email}? אתה תהפוך למנהל.`)) return;
+                          if (await act.run(() => patch(`/settings/members/${m.id}`, { role }))) {
+                            setOk(role === "owner" ? "הבעלות הועברה" : "התפקיד עודכן");
+                            reload();
+                            reloadSession();
+                          }
+                        }}
+                      >
+                        {isOwner && <option value="owner">בעלים</option>}
+                        <option value="admin">מנהל</option>
+                        <option value="operator">מפעיל</option>
+                        <option value="viewer">צופה</option>
+                      </Select>
+                    ) : (
+                      he(ROLE_HE, m.role)
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-end">
+                    {editable && m.role !== "owner" && (
+                      <button
+                        className="text-xs text-danger hover:underline"
+                        onClick={async () => {
+                          if (!confirm(`להסיר את ${m.email} מסביבת העבודה?`)) return;
+                          if ((await act.run(() => api(`/settings/members/${m.id}`, { method: "DELETE" }))) !== undefined) {
+                            setOk(`${m.email} הוסר`);
+                            reload();
+                          }
+                        }}
+                      >
+                        הסר
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </Table>
           {isAdmin && (
             <form
@@ -114,7 +159,7 @@ export default function SettingsPage() {
                 if (r) {
                   setOk(`${member.email} נוסף לסביבה`);
                   setMember({ email: "", role: "operator" });
-                  location.reload();
+                  reload();
                 }
               }}
             >
@@ -133,6 +178,8 @@ export default function SettingsPage() {
         </Card>
 
         <SecurityCard />
+
+        <AccountDangerZone isOwner={isOwner} mfa={!!me.user.mfa} />
 
         <Card title="מדיניות אוטונומיה">
           <ul className="space-y-2 text-sm">

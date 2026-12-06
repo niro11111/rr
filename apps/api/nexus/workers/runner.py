@@ -70,8 +70,9 @@ class Worker:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    from nexus import migrate
+    from nexus import migrate, observability
 
+    observability.init("worker")
     migrate.upgrade()
     w = Worker()
     w.start()

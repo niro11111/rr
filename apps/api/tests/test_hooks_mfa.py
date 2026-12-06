@@ -179,8 +179,8 @@ def test_password_reset_via_email_single_use(client, monkeypatch):
     monkeypatch.setenv("SMTP_URL", "smtp://u:p@smtp.example.com:587")
     monkeypatch.setenv("NEXUS_MAIL_FROM", "nexus@example.com")
     monkeypatch.setattr(connectors, "SMTP_FACTORY", FakeSMTP)
-    FakeSMTP.sent = []
     h = register(client)
+    FakeSMTP.sent = []  # drop the sign-up verification email
     assert client.post(f"{H}/auth/password/forgot", json={"email": "nobody@example.com"}).json() == {"ok": True}
     assert not FakeSMTP.sent  # unknown email: same answer, nothing sent
     client.post(f"{H}/auth/password/forgot", json={"email": h["email"]})

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { LoginForm } from "./login-form";
 
@@ -15,6 +16,17 @@ export default function LoginPage() {
         <Suspense fallback={<div className="h-80 rounded-2xl border border-border bg-surface" />}>
           <LoginForm />
         </Suspense>
+        <nav className="mt-6 flex justify-center gap-4 text-xs text-muted">
+          <Link href="/terms" className="hover:text-text">
+            תנאי שימוש
+          </Link>
+          <Link href="/privacy" className="hover:text-text">
+            פרטיות
+          </Link>
+          <Link href="/accessibility" className="hover:text-text">
+            נגישות
+          </Link>
+        </nav>
       </div>
     </div>
   );

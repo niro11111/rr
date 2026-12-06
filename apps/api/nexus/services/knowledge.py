@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import math
 import os
 import re
 from datetime import timedelta
@@ -31,6 +32,28 @@ _WORD = re.compile(r"[\w֐-׿]{2,}", re.UNICODE)
 
 def tokenize(text: str) -> list[str]:
     return [w.lower() for w in _WORD.findall(text or "")]
+
+
+_HE_PREFIX = set("והבלמשכ")
+
+
+def stem(word: str) -> str:
+    """Light normalisation so "בשוק", "והשוק" and "שוק" meet: strip up to two Hebrew
+    prefix letters (keeping 3+ letters), and a plural "s" in English."""
+    w = word.lower()
+    for _ in range(2):
+        if len(w) >= 4 and w[0] in _HE_PREFIX and "\u0590" <= w[1] <= "\u05ff":
+            w = w[1:]
+        else:
+            break
+    if w.isascii() and len(w) > 3 and w.endswith("s") and not w.endswith("ss"):
+        w = w[:-1]
+    return w
+
+
+def _bm25(tf: int, df: int, n: int, length: int, avg: float, k1: float = 1.2, b: float = 0.75) -> float:
+    idf = math.log(1 + (n - df + 0.5) / (df + 0.5))
+    return idf * tf * (k1 + 1) / (tf + k1 * (1 - b + b * length / max(avg, 1.0)))
 
 
 def chunk(text: str, size: int = CHUNK_CHARS) -> list[str]:
@@ -145,7 +168,9 @@ def mark_stale_items(db: Session, workspace_id: str | None = None) -> int:
 
 
 def search(db: Session, workspace_id: str, query: str, *, limit: int = 10, max_sensitivity: str = "confidential", include_archived: bool = False) -> list[dict]:
-    terms = list(dict.fromkeys(tokenize(query)))[:12]
+    """Ranked keyword search: BM25 over Hebrew-aware stems, title matches weigh double,
+    covering more of the query beats repeating one word, verified items get a lift and stale ones a cut."""
+    terms = list(dict.fromkeys(stem(t) for t in tokenize(query)))[:12]
     if not terms:
         return []
     allowed = SENSITIVITY[: SENSITIVITY.index(max_sensitivity) + 1]
@@ -157,13 +182,23 @@ def search(db: Session, workspace_id: str, query: str, *, limit: int = 10, max_s
     if not include_archived:
         q = q.where(KnowledgeItem.status != "archived")
     candidates = db.scalars(q.limit(300)).all()
+    docs = [(item, [stem(w) for w in tokenize(item.content)], [stem(w) for w in tokenize(item.title)]) for item in candidates]
+    n = len(docs)
+    avg = sum(len(b) for _, b, _ in docs) / n if n else 1.0
+    df = {t: sum(1 for _, b, ti in docs if t in b or t in ti) for t in terms}
     scored = []
-    for item in candidates:
-        body = tokenize(item.content)
-        title = tokenize(item.title)
-        score = sum(body.count(t) for t in terms) + 3 * sum(title.count(t) for t in terms) + len({t for t in terms if t in body or t in title}) * 2
+    for item, body, title in docs:
+        score = 0.0
+        for t in terms:
+            score += _bm25(body.count(t), df[t], n, len(body), avg) + 2 * _bm25(title.count(t), df[t], n, len(title), 4.0)
+        covered = sum(1 for t in terms if t in body or t in title)
+        if not covered:
+            continue
+        score = score * (0.5 + covered / len(terms)) + covered
         if item.status == "verified":
             score *= 1.2
+        if is_stale(item):
+            score *= 0.8
         scored.append((score, item))
     scored.sort(key=lambda x: x[0], reverse=True)
     out = []

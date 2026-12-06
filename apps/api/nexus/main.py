@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from nexus import audit, db
-from nexus.api import agents, approvals, assistant, auth, hooks, insights, knowledge, labs, missions, ops
+from nexus.api import agents, approvals, assistant, auth, billing, hooks, insights, knowledge, labs, missions, ops
 from nexus.config import get_settings
 from nexus.llm.provider import provider_status
 
@@ -25,7 +25,9 @@ API_PREFIX = "/api/v1"
 async def lifespan(app: FastAPI):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     s = get_settings()
-    from nexus import migrate
+    from nexus import migrate, observability
+
+    observability.init("api")
 
     migrate.upgrade()
     worker = None
@@ -86,7 +88,7 @@ def _error(status: int, code: str, message, request: Request) -> JSONResponse:
 
 @app.exception_handler(HTTPException)
 async def http_error(request: Request, exc: HTTPException):
-    codes = {400: "bad_request", 401: "unauthorized", 403: "forbidden", 404: "not_found", 409: "conflict", 413: "too_large", 415: "unsupported_media_type", 422: "invalid", 429: "rate_limited"}
+    codes = {400: "bad_request", 401: "unauthorized", 403: "forbidden", 404: "not_found", 402: "payment_required", 409: "conflict", 413: "too_large", 415: "unsupported_media_type", 422: "invalid", 429: "rate_limited"}
     return _error(exc.status_code, codes.get(exc.status_code, "error"), exc.detail, request)
 
 
@@ -102,7 +104,7 @@ async def unhandled(request: Request, exc: Exception):
     return _error(500, "internal", "internal error", request)
 
 
-for r in (auth.router, missions.router, approvals.router, agents.router, knowledge.router, labs.router, ops.router, insights.router, hooks.router, assistant.router):
+for r in (auth.router, missions.router, approvals.router, agents.router, knowledge.router, labs.router, ops.router, insights.router, hooks.router, assistant.router, billing.router):
     app.include_router(r, prefix=API_PREFIX)
 
 

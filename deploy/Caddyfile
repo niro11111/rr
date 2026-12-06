@@ -1,0 +1,19 @@
+# HTTPS front door. Caddy obtains and renews the TLS certificate for NEXUS_DOMAIN automatically.
+{$NEXUS_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	# Stripe calls the API directly; everything else goes through the web app (which proxies /api/v1).
+	handle /api/v1/billing/webhook {
+		reverse_proxy api:8000
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+	log {
+		output stdout
+		format json
+	}
+}

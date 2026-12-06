@@ -61,8 +61,12 @@ def check_budget(db: Session, workspace: Workspace, mission: Mission | None, req
     estimate = estimate_min_cost(model, len(req.system) + len(req.prompt))
     if mission is not None and mission.spent_usd + estimate >= mission.budget_limit_usd:
         raise BudgetExceeded(f"mission budget cap reached (${mission.spent_usd:.4f} of ${mission.budget_limit_usd:.2f})")
-    if month_spend(db, workspace.id) + estimate >= workspace.monthly_budget_usd:
-        raise BudgetExceeded(f"workspace monthly budget reached (${workspace.monthly_budget_usd:.2f})")
+    from nexus import billing
+
+    cap = billing.ai_cap(workspace)
+    if month_spend(db, workspace.id) + estimate >= cap:
+        why = "plan limit" if cap < workspace.monthly_budget_usd else "workspace monthly budget"
+        raise BudgetExceeded(f"{why} reached (${cap:.2f})")
 
 
 def metered_call(

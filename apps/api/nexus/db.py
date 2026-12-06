@@ -36,6 +36,10 @@ def configure(database_url: str | None = None) -> None:
     kwargs: dict = {"pool_pre_ping": True}
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False, "timeout": 30}
+    else:
+        # FastAPI runs sync endpoints on a 40-thread pool; size the pool so requests don't queue on connections.
+        s = get_settings()
+        kwargs.update(pool_size=s.db_pool_size, max_overflow=s.db_max_overflow, pool_recycle=1800)
     _engine = create_engine(url, **kwargs)
     if url.startswith("sqlite"):
 

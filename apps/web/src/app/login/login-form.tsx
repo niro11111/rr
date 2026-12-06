@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { post, setWorkspaceId } from "@/lib/api";
 import { useAction } from "@/lib/hooks";
 import { Button, ErrorBox, Field, Input } from "@/components/ui";
@@ -11,12 +12,24 @@ export function LoginForm() {
   const params = useSearchParams();
   const [mode, setMode] = useState<"login" | "register">("login");
   const resetToken = params.get("reset");
+  const verifyToken = params.get("verify");
+  const [verifyState, setVerifyState] = useState<"" | "ok" | "bad">("");
+  const verifying = useRef(false);
   const [forgot, setForgot] = useState(false);
   const [notice, setNotice] = useState("");
   const [form, setForm] = useState({ email: "", password: "", name: "", workspace_name: "" });
   const [challenge, setChallenge] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const { busy, error, run } = useAction();
+  useEffect(() => {
+    if (!verifyToken || verifying.current) return;
+    verifying.current = true;
+    post("/auth/email/verify", { token: verifyToken }).then(
+      () => setVerifyState("ok"),
+      () => setVerifyState("bad"),
+    );
+  }, [verifyToken]);
+
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const submit = async (e: React.FormEvent) => {
@@ -57,6 +70,19 @@ export function LoginForm() {
       router.replace("/login");
     }
   };
+
+  if (verifyToken)
+    return (
+      <div className="space-y-4 rounded-2xl border border-border bg-surface p-6 text-center">
+        <h2 className="font-semibold">אימות כתובת מייל</h2>
+        {!verifyState && <p className="text-sm text-muted">מאמת…</p>}
+        {verifyState === "ok" && <p className="text-sm text-success">✓ כתובת המייל אומתה. אפשר להמשיך.</p>}
+        {verifyState === "bad" && <p className="text-sm text-danger">הקישור אינו תקף או שפג תוקפו. התחבר ובקש קישור חדש מהבאנר בראש המסך.</p>}
+        <Button variant="primary" className="w-full" onClick={() => router.replace("/")}>
+          המשך למערכת
+        </Button>
+      </div>
+    );
 
   if (resetToken)
     return (
@@ -143,7 +169,19 @@ export function LoginForm() {
           שכחתי סיסמה
         </button>
       )}
-      {mode === "register" && <p className="text-xs text-muted">המשתמש הראשון הופך לבעלים (Owner) של סביבת העבודה. ניתן להוסיף חברי צוות בהגדרות.</p>}
+      {mode === "register" && (
+        <p className="text-xs text-muted">
+          ביצירת חשבון אתה מסכים ל
+          <Link href="/terms" className="text-primary hover:underline">
+            תנאי השימוש
+          </Link>{" "}
+          ול
+          <Link href="/privacy" className="text-primary hover:underline">
+            מדיניות הפרטיות
+          </Link>
+          . המשתמש הראשון הופך לבעלים (Owner) של סביבת העבודה.
+        </p>
+      )}
     </form>
   );
 }

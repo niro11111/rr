@@ -89,3 +89,14 @@ Every role check that fails records an `access.denied` audit event. Pulse shows 
 - A reset does not bypass two-factor: sign-in still asks for the code.
 - When the owner requires 2FA, members without it can reach only the enrollment screen.
 
+## Accounts and personal data
+* Email verification link at sign-up (7 days, bound to the address). Resend from the banner.
+* Owners can export all workspace data as JSON. Password hashes, tokens and secrets are never exported.
+* Account deletion needs the password (and a 2FA code when on) and typing DELETE. Workspaces owned alone are erased with all
+  their content; the user record is anonymised and deactivated; the email can register again. The audit log is kept.
+* Members: admins add/remove operators and viewers; only the owner manages admins and transfers ownership. A workspace always has one owner.
+
+## Billing
+* Card data never reaches NEXUS (Stripe-hosted pages). Webhooks are accepted only with a valid Stripe signature no older than 5 minutes; duplicate deliveries are ignored.
+* A plan caps AI spend per month and team size. Over the cap, AI calls stop (missions become *blocked: budget*) until the next month or an upgrade.
+* A failed payment marks the subscription *past due* and notifies the workspace; Stripe's own retry schedule decides when it is cancelled, which returns the workspace to Free.
