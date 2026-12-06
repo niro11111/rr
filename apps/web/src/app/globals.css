@@ -106,3 +106,100 @@ body {
 .grid > * {
   min-width: 0;
 }
+
+/* ---------- Phone ergonomics ---------- */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  overscroll-behavior-y: none;
+}
+button,
+a,
+[role="tab"] {
+  touch-action: manipulation;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Bottom sheets and popovers slide up instead of popping. */
+@media (prefers-reduced-motion: no-preference) {
+  .sheet {
+    animation: sheet-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes sheet-in {
+    from {
+      transform: translateY(16px);
+      opacity: 0;
+    }
+  }
+}
+
+@media (max-width: 639px) {
+  /* Page-level actions sit in one row of equal, full-width buttons. */
+  .page-actions > :is(a, button) {
+    flex: 1 1 auto;
+  }
+
+  /* Tables turn into a list of cards: each cell shows its column name as a label. */
+  .rtable thead {
+    display: none;
+  }
+  .rtable,
+  .rtable tbody {
+    display: block;
+  }
+  .rtable tbody {
+    border: 0;
+  }
+  .rtable tbody > tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px 14px;
+    margin-bottom: 10px;
+    padding: 14px 16px;
+    border: 1px solid var(--color-border);
+    border-radius: 16px;
+    background: var(--color-surface);
+  }
+  .rtable tbody > tr:last-child {
+    margin-bottom: 0;
+  }
+  .rtable tbody > tr > td {
+    display: block;
+    padding: 0 !important;
+    min-width: 0;
+    text-align: start !important;
+    white-space: normal !important;
+  }
+  .rtable tbody > tr > td::before {
+    content: attr(data-l);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 11px;
+    color: var(--color-muted);
+  }
+  .rtable tbody > tr > td[data-l=""]::before,
+  .rtable tbody > tr > td:empty {
+    display: none;
+  }
+  /* The first two columns usually name the row: give them the full card width. */
+  .rtable tbody > tr > td:first-child {
+    grid-column: 1 / -1;
+    font-weight: 600;
+    font-size: 15px;
+  }
+  .rtable tbody > tr > td:first-child::before {
+    display: none;
+  }
+  .rtable tbody > tr > td[colspan] {
+    grid-column: 1 / -1;
+  }
+}

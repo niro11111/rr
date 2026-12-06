@@ -14,12 +14,12 @@ export function Card({ title, actions, children, className, pad = true }: { titl
   return (
     <section className={cx("min-w-0 rounded-2xl border border-border bg-surface", className)}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
+        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 sm:px-5">
           <h2 className="text-[15px] font-semibold text-text">{title}</h2>
-          <div className="flex items-center gap-2">{actions}</div>
+          <div className="flex flex-wrap items-center gap-2">{actions}</div>
         </header>
       )}
-      <div className={pad ? "p-5" : ""}>{children}</div>
+      <div className={pad ? "p-4 sm:p-5" : ""}>{children}</div>
     </section>
   );
 }
@@ -68,10 +68,10 @@ export function Button({ variant = "secondary", size = "md", busy, className, ch
     danger: "bg-danger/15 text-danger border border-danger/40 hover:bg-danger/25",
     "danger-solid": "bg-danger text-on-primary font-semibold hover:brightness-110",
   }[variant];
-  const s = size === "sm" ? "px-2.5 py-1 text-xs" : "px-4 py-2 text-sm";
+  const s = size === "sm" ? "min-h-9 px-3 py-1 text-[13px] sm:min-h-0 sm:px-2.5 sm:text-xs" : "min-h-11 px-4 py-2 text-[15px] sm:min-h-10 sm:text-sm";
   // focus-visible ring comes from globals.css
   return (
-    <button {...rest} disabled={disabled || busy} className={cx("inline-flex items-center justify-center gap-2 rounded-lg transition disabled:cursor-not-allowed disabled:opacity-50", v, s, className)}>
+    <button {...rest} disabled={disabled || busy} className={cx("inline-flex select-none items-center justify-center gap-2 rounded-xl transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50", v, s, className)}>
       {busy && <span className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden />}
       {children}
     </button>
@@ -81,18 +81,18 @@ export function Button({ variant = "secondary", size = "md", busy, className, ch
 export function LinkButton({ href, children, variant = "secondary" }: { href: string; children: ReactNode; variant?: "primary" | "secondary" }) {
   const v = variant === "primary" ? "bg-primary text-on-primary font-semibold hover:brightness-110" : "bg-surface2 text-text border border-border hover:border-primary/50";
   return (
-    <Link href={href} className={cx("inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm transition", v)}>
+    <Link href={href} className={cx("inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2 text-[15px] transition active:scale-[0.98] sm:min-h-10 sm:text-sm", v)}>
       {children}
     </Link>
   );
 }
 
-const fieldBase = "rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text placeholder:text-muted/60 focus:border-primary focus:outline-none";
+const fieldBase = "min-h-11 rounded-xl border border-border bg-bg px-3.5 py-2.5 text-base text-text placeholder:text-muted/60 transition focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none sm:min-h-10 sm:py-2 sm:text-sm";
 
 export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
     <label className="block space-y-1.5">
-      <span className="text-xs font-medium text-muted">{label}</span>
+      <span className="text-[13px] font-medium text-muted sm:text-xs">{label}</span>
       {children}
       {hint && <span className="block text-xs text-muted/80">{hint}</span>}
     </label>
@@ -115,7 +115,7 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
 export function Kpi({ label, value, sub, tone = "neutral", href }: { label: string; value: ReactNode; sub?: ReactNode; tone?: Tone; href?: string }) {
   const accent = { neutral: "text-text", primary: "text-primary", secondary: "text-secondary", success: "text-success", warning: "text-warning", danger: "text-danger" }[tone];
   const body = (
-    <div className="h-full rounded-2xl border border-border bg-surface p-4 transition hover:border-primary/40">
+    <div className="h-full rounded-2xl border border-border bg-surface p-4 transition hover:border-primary/40 active:scale-[0.99]">
       <div className="text-xs text-muted">{label}</div>
       <div className={cx("mt-2 text-2xl font-bold tabular-nums", accent)}>{value}</div>
       {sub && <div className="mt-1 text-xs text-muted">{sub}</div>}
@@ -126,12 +126,12 @@ export function Kpi({ label, value, sub, tone = "neutral", href }: { label: stri
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-text sm:text-[1.7rem]">{title}</h1>
+    <div className="mb-5 flex flex-col gap-4 sm:mb-6 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+      <div className="min-w-0">
+        <h1 className="text-[1.6rem] font-bold leading-tight tracking-tight text-text sm:text-[1.7rem]">{title}</h1>
         {subtitle && <p className="mt-1.5 max-w-3xl text-[15px] leading-relaxed text-muted">{subtitle}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="page-actions flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }
@@ -182,14 +182,14 @@ export function Meter({ value, max, label }: { value: number; max: number; label
 
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key: T; label: string; count?: number }[]; value: T; onChange: (k: T) => void }) {
   return (
-    <div role="tablist" className="mb-4 flex flex-wrap gap-1 rounded-xl border border-border bg-surface p-1">
+    <div role="tablist" className="no-scrollbar -mx-4 mb-4 flex gap-1 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:rounded-xl sm:border sm:border-border sm:bg-surface sm:p-1">
       {tabs.map((t) => (
         <button
           key={t.key}
           role="tab"
           aria-selected={value === t.key}
           onClick={() => onChange(t.key)}
-          className={cx("rounded-lg px-3 py-1.5 text-sm transition", value === t.key ? "bg-surface2 text-primary" : "text-muted hover:text-text")}
+          className={cx("shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-sm transition sm:rounded-lg sm:border-0 sm:px-3 sm:py-1.5", value === t.key ? "border-primary/40 bg-primary/10 font-medium text-primary sm:bg-surface2" : "border-border bg-surface text-muted hover:text-text sm:bg-transparent")}
         >
           {t.label}
           {t.count != null && <span className="ms-1.5 text-xs opacity-70">({t.count})</span>}
@@ -199,10 +199,30 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key:
   );
 }
 
+/** On phones each row becomes a card: the header text is copied into every cell as its label (CSS in globals.css). */
 export function Table({ head, children }: { head: ReactNode[]; children: ReactNode }) {
+  const ref = useRef<HTMLTableElement>(null);
+  useEffect(() => {
+    const t = ref.current;
+    if (!t) return;
+    const label = () => {
+      const names = [...t.tHead!.rows[0].cells].map((c) => c.textContent?.trim() ?? "");
+      for (const row of t.tBodies[0].rows) {
+        let i = 0;
+        for (const cell of row.cells) {
+          if (cell.dataset.l == null) cell.dataset.l = names[i] ?? "";
+          i += cell.colSpan;
+        }
+      }
+    };
+    label();
+    const mo = new MutationObserver(label);
+    mo.observe(t.tBodies[0], { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, []);
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+    <div className="sm:overflow-x-auto">
+      <table ref={ref} className="rtable w-full text-sm">
         <thead>
           <tr className="border-b border-border text-start text-xs text-muted">
             {head.map((h, i) => (
@@ -221,15 +241,16 @@ export function Table({ head, children }: { head: ReactNode[]; children: ReactNo
 export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 pt-16 backdrop-blur-[2px]" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={title} className={cx("w-full rounded-2xl border border-border bg-surface shadow-2xl", wide ? "max-w-4xl" : "max-w-xl")} onClick={(e) => e.stopPropagation()}>
-        <header className="flex items-center justify-between border-b border-border px-5 py-3">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-[2px] sm:items-start sm:overflow-y-auto sm:p-4 sm:pt-16" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={title} className={cx("sheet flex max-h-[92dvh] w-full flex-col rounded-t-3xl border border-border bg-surface shadow-2xl sm:max-h-none sm:rounded-2xl", wide ? "sm:max-w-4xl" : "sm:max-w-xl")} onClick={(e) => e.stopPropagation()}>
+        <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border sm:hidden" aria-hidden />
+        <header className="flex shrink-0 items-center justify-between border-b border-border px-5 py-3">
           <h2 className="font-semibold">{title}</h2>
-          <button onClick={onClose} className="rounded p-1 text-muted hover:text-text" aria-label="סגור">
+          <button onClick={onClose} className="-me-2 inline-flex h-10 w-10 items-center justify-center rounded-xl text-muted hover:bg-surface2 hover:text-text" aria-label="סגור">
             ✕
           </button>
         </header>
-        <div className="p-5">{children}</div>
+        <div className="overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">{children}</div>
       </div>
     </div>
   );
@@ -279,12 +300,12 @@ function ConfirmDialog({ title, body, confirmLabel = "אישור", danger = true
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]" onClick={() => onClose(false)}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-[2px] sm:items-center sm:p-4" onClick={() => onClose(false)}>
       <div
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="confirm-title"
-        className={cx("w-full max-w-md rounded-2xl border bg-surface p-5 shadow-2xl", danger ? "border-danger/40" : "border-border")}
+        className={cx("sheet w-full rounded-t-3xl border bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-md sm:rounded-2xl sm:pb-5", danger ? "border-danger/40" : "border-border")}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex gap-3">
@@ -298,7 +319,7 @@ function ConfirmDialog({ title, body, confirmLabel = "אישור", danger = true
             {body && <div className="mt-1.5 text-sm leading-relaxed text-muted">{body}</div>}
           </div>
         </div>
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-6 flex flex-col-reverse gap-2 sm:mt-5 sm:flex-row sm:justify-end">
           <Button onClick={() => onClose(false)}>ביטול</Button>
           <Button ref={confirmRef} variant={danger ? "danger-solid" : "primary"} onClick={() => onClose(true)}>
             {confirmLabel}

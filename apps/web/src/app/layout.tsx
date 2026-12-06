@@ -9,6 +9,8 @@ export const metadata: Metadata = {
   title: { default: "INSTINCT NEXUS", template: "%s · INSTINCT NEXUS" },
   description: "סביבת עבודה מבוססת AI לניהול משימות, מחקר, הזדמנויות, סימולציות ואוטומציות — עם אישורים, תקציב וביקורת.",
   applicationName: "INSTINCT NEXUS",
+  appleWebApp: { capable: true, title: "NEXUS", statusBarStyle: "black-translucent" },
+  formatDetection: { telephone: false },
   openGraph: {
     title: "INSTINCT NEXUS",
     description: "צוות AI שעובד בשבילך — תחת אישור, תקציב ובקרה.",
@@ -18,6 +20,9 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: dark)", color: "#0b1220" },
     { media: "(prefers-color-scheme: light)", color: "#f4f6fa" },

@@ -109,7 +109,7 @@ export function MissionDetail({ params }: { params: Promise<{ id: string }> }) {
         </Notice>
       )}
 
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
         <Card>
           <Meter value={m.spent_usd} max={m.budget_limit_usd} label="תקציב" />
           <div className="mt-2 text-sm tabular-nums">

@@ -15,7 +15,7 @@ const POINTS = [
 export default function LoginPage() {
   return (
     <div className="grid min-h-screen lg:grid-cols-[1fr_1.1fr]">
-      <div className="relative flex flex-col justify-center p-5 sm:p-10">
+      <div className="relative flex flex-col justify-center p-5 pt-[max(1.25rem,env(safe-area-inset-top))] sm:p-10">
         <div className="absolute end-4 top-4">
           <ThemeToggle />
         </div>
