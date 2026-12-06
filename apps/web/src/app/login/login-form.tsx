@@ -10,7 +10,7 @@ import { Button, ErrorBox, Field, Input } from "@/components/ui";
 export function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register">(params.get("signup") ? "register" : "login");
   const resetToken = params.get("reset");
   const verifyToken = params.get("verify");
   const [verifyState, setVerifyState] = useState<"" | "ok" | "bad">("");

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { AccountDangerZone } from "@/components/account-danger";
 import { SecurityCard } from "@/components/security-card";
 import { useCan, useSession } from "@/components/shell";
-import { Button, Card, ErrorBox, Field, Input, Loading, Notice, PageHeader, Select, Table } from "@/components/ui";
+import { Button, Card, ErrorBox, Field, Input, Loading, Notice, PageHeader, Select, Table, useConfirm } from "@/components/ui";
 import { api, patch, post } from "@/lib/api";
 import { useAction, useApi } from "@/lib/hooks";
 import { he, ROLE_HE } from "@/lib/i18n";
@@ -18,6 +18,7 @@ export default function SettingsPage() {
   const [member, setMember] = useState({ email: "", role: "operator" });
   const [ok, setOk] = useState("");
   const act = useAction();
+  const [confirmDialog, ask] = useConfirm();
 
   const f =
     localF ??
@@ -52,6 +53,7 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       <PageHeader title="הגדרות" subtitle="סביבת עבודה, תקציב, מדיניות אישורים וחברי צוות." />
       {ok && <Notice tone="success">✓ {ok}</Notice>}
       <ErrorBox error={act.error} />
@@ -113,7 +115,7 @@ export default function SettingsPage() {
                         className="w-32"
                         onChange={async (e) => {
                           const role = e.target.value;
-                          if (role === "owner" && !confirm(`להעביר את הבעלות ל-${m.email}? אתה תהפוך למנהל.`)) return;
+                          if (role === "owner" && !(await ask({ title: "להעביר את הבעלות?", body: `${m.email} יהפוך לבעלים של סביבת העבודה, ואתה תהפוך למנהל. רק הבעלים החדש יוכל להחזיר את הבעלות.`, confirmLabel: "העבר בעלות" }))) return;
                           if (await act.run(() => patch(`/settings/members/${m.id}`, { role }))) {
                             setOk(role === "owner" ? "הבעלות הועברה" : "התפקיד עודכן");
                             reload();
@@ -135,7 +137,7 @@ export default function SettingsPage() {
                       <button
                         className="text-xs text-danger hover:underline"
                         onClick={async () => {
-                          if (!confirm(`להסיר את ${m.email} מסביבת העבודה?`)) return;
+                          if (!(await ask({ title: "להסיר את חבר הצוות?", body: `${m.email} יאבד גישה לסביבת העבודה מיד. אפשר להוסיף אותו שוב בהמשך.`, confirmLabel: "הסר" }))) return;
                           if ((await act.run(() => api(`/settings/members/${m.id}`, { method: "DELETE" }))) !== undefined) {
                             setOk(`${m.email} הוסר`);
                             reload();

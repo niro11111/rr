@@ -5,7 +5,10 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api, post, setWorkspaceId } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
+import { Icon, type IconName } from "@/components/icons";
+import { Wordmark } from "@/components/logo";
 import { SecurityCard } from "@/components/security-card";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { ago, ROLE_HE } from "@/lib/i18n";
 import { Badge, cx } from "./ui";
 
@@ -30,41 +33,41 @@ export function useCan(min: "viewer" | "operator" | "admin" | "owner") {
   return (RANK[me.workspace.role] ?? 0) >= RANK[min];
 }
 
-const NAV: { group: string; items: { href: string; label: string; icon: string }[] }[] = [
+const NAV: { group: string; items: { href: string; label: string; icon: IconName }[] }[] = [
   {
     group: "פיקוד",
     items: [
-      { href: "/", label: "מרכז הפיקוד", icon: "◎" },
-      { href: "/assistant", label: "Ask NEXUS", icon: "✧" },
-      { href: "/missions", label: "משימות", icon: "▤" },
-      { href: "/approvals", label: "מרכז אישורים", icon: "✓" },
-      { href: "/pulse", label: "Nexus Pulse", icon: "♥" },
-      { href: "/reports", label: "סיכום שבועי", icon: "☰" },
+      { href: "/", label: "מרכז הפיקוד", icon: "home" },
+      { href: "/assistant", label: "Ask NEXUS", icon: "sparkles" },
+      { href: "/missions", label: "משימות", icon: "missions" },
+      { href: "/approvals", label: "מרכז אישורים", icon: "approvals" },
+      { href: "/pulse", label: "Nexus Pulse", icon: "pulse" },
+      { href: "/reports", label: "סיכום שבועי", icon: "report" },
     ],
   },
   {
     group: "מנועים",
     items: [
-      { href: "/engines/intelligence", label: "מחקר ומודיעין", icon: "⌕" },
-      { href: "/opportunities", label: "רדאר הזדמנויות", icon: "◈" },
-      { href: "/simulations", label: "מעבדת סימולציות", icon: "∿" },
-      { href: "/engines/business", label: "ניהול עסקים", icon: "▦" },
-      { href: "/engines/software", label: "מפעל תוכנה", icon: "⌘" },
-      { href: "/engines/cyber", label: "הגנה ואבטחה", icon: "⛨" },
-      { href: "/products", label: "מנועי מוצר", icon: "❖" },
+      { href: "/engines/intelligence", label: "מחקר ומודיעין", icon: "research" },
+      { href: "/opportunities", label: "רדאר הזדמנויות", icon: "radar" },
+      { href: "/simulations", label: "מעבדת סימולציות", icon: "simulation" },
+      { href: "/engines/business", label: "ניהול עסקים", icon: "business" },
+      { href: "/engines/software", label: "מפעל תוכנה", icon: "software" },
+      { href: "/engines/cyber", label: "הגנה ואבטחה", icon: "shield" },
+      { href: "/products", label: "מנועי מוצר", icon: "products" },
     ],
   },
   {
     group: "מערכת",
     items: [
-      { href: "/knowledge", label: "כספת ידע", icon: "▣" },
-      { href: "/learning", label: "למידה", icon: "✦" },
-      { href: "/agents", label: "מרכז סוכנים", icon: "◉" },
-      { href: "/autoflow", label: "AutoFlow", icon: "↻" },
-      { href: "/audit", label: "ביקורת ועלויות", icon: "≣" },
-      { href: "/integrations", label: "אינטגרציות", icon: "⇄" },
-      { href: "/billing", label: "חיוב ומנוי", icon: "₪" },
-      { href: "/settings", label: "הגדרות", icon: "⚙" },
+      { href: "/knowledge", label: "כספת ידע", icon: "knowledge" },
+      { href: "/learning", label: "למידה", icon: "learning" },
+      { href: "/agents", label: "מרכז סוכנים", icon: "agents" },
+      { href: "/autoflow", label: "AutoFlow", icon: "autoflow" },
+      { href: "/audit", label: "ביקורת ועלויות", icon: "audit" },
+      { href: "/integrations", label: "אינטגרציות", icon: "integrations" },
+      { href: "/billing", label: "חיוב ומנוי", icon: "billing" },
+      { href: "/settings", label: "הגדרות", icon: "settings" },
     ],
   },
 ];
@@ -78,18 +81,24 @@ function VerifyEmailBanner({ email }: { email: string }) {
     setState(r?.verified ? "hidden" : r?.sent ? "sent" : "unsent");
   };
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warning/30 bg-warning/10 px-4 py-2 text-sm text-warning lg:px-8">
-      <span>
-        {state === "sent"
-          ? `נשלח קישור אימות אל ${email}.`
-          : state === "unsent"
-            ? "לא ניתן לשלוח מייל כרגע (שירות הדואר לא הוגדר בשרת)."
-            : `כתובת המייל ${email} עדיין לא אומתה.`}
+    <div className="flex items-center justify-between gap-3 border-b border-warning/30 bg-warning/10 px-4 py-2 text-sm text-warning lg:px-8">
+      <span className="min-w-0 truncate">
+        {state === "sent" ? (
+          `נשלח קישור אימות אל ${email}.`
+        ) : state === "unsent" ? (
+          "לא ניתן לשלוח מייל כרגע (שירות הדואר לא הוגדר בשרת)."
+        ) : (
+          <>
+            <span className="sm:hidden">המייל עדיין לא אומת.</span>
+            <span className="hidden sm:inline">כתובת המייל {email} עדיין לא אומתה.</span>
+          </>
+        )}
       </span>
-      <span className="flex gap-3">
+      <span className="flex shrink-0 gap-3">
         {state !== "sent" && (
           <button className="font-semibold hover:underline disabled:opacity-60" disabled={state === "busy"} onClick={resend}>
-            שלח קישור אימות
+            <span className="sm:hidden">אמת עכשיו</span>
+            <span className="hidden sm:inline">שלח קישור אימות</span>
           </button>
         )}
         <button className="text-warning/80 hover:underline" onClick={() => setState("hidden")} aria-label="הסתר">
@@ -105,9 +114,9 @@ function Notifications() {
   const { data, reload } = useApi<{ items: any[]; unread: number }>("/notifications", { poll: 20000 });
   return (
     <div className="relative">
-      <button onClick={() => setOpen((o) => !o)} className="relative rounded-lg border border-border bg-surface2 px-3 py-1.5 text-sm text-muted hover:text-text" aria-label="התראות">
-        🔔
-        {!!data?.unread && <span className="absolute -top-1.5 -start-1.5 rounded-full bg-danger px-1.5 text-[10px] font-bold text-bg">{data.unread}</span>}
+      <button onClick={() => setOpen((o) => !o)} className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface2 text-sm text-muted hover:text-text" aria-label="התראות">
+        <Icon name="bell" size={16} />
+        {!!data?.unread && <span className="absolute -top-1.5 -start-1.5 rounded-full bg-danger px-1.5 text-[10px] font-bold text-on-primary">{data.unread}</span>}
       </button>
       {open && (
         <div className="absolute end-0 z-40 mt-2 w-96 max-w-[90vw] rounded-xl border border-border bg-surface shadow-2xl">
@@ -159,7 +168,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         },
         () => {
           setFailed(true);
-          router.replace(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+          // Visitors without a session see the product page; deep links go to sign-in and come back.
+          const path = window.location.pathname;
+          router.replace(path === "/" ? "/welcome" : `/login?next=${encodeURIComponent(path)}`);
         },
       ),
     [router],
@@ -198,12 +209,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     <SessionCtx.Provider value={{ me, reload: load }}>
       <div className="flex min-h-screen overflow-x-clip">
         <aside className={cx("fixed inset-y-0 start-0 z-30 w-64 shrink-0 overflow-y-auto border-e border-border bg-surface transition-transform lg:static lg:translate-x-0", menu ? "translate-x-0" : "translate-x-full lg:translate-x-0")}>
-          <div className="flex items-center gap-2 px-5 py-5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-secondary text-lg font-black text-bg">N</div>
-            <div>
-              <div className="text-sm font-black tracking-wider">INSTINCT NEXUS</div>
-              <div className="text-[11px] text-muted">AI Operating Intelligence</div>
-            </div>
+          <div className="px-5 py-5">
+            <Link href="/" aria-label="מרכז הפיקוד">
+              <Wordmark />
+            </Link>
           </div>
           <nav className="space-y-5 px-3 pb-6">
             {NAV.map((g) => (
@@ -218,9 +227,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         onClick={() => setMenu(false)}
                         className={cx("flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition", active(it.href) ? "bg-primary/10 text-primary" : "text-muted hover:bg-surface2 hover:text-text")}
                       >
-                        <span className="w-4 text-center" aria-hidden>
-                          {it.icon}
-                        </span>
+                        <Icon name={it.icon} size={17} className="shrink-0" />
                         {it.label}
                       </Link>
                     </li>
@@ -233,26 +240,28 @@ export function AppShell({ children }: { children: ReactNode }) {
         {menu && <div className="fixed inset-0 z-20 bg-black/50 lg:hidden" onClick={() => setMenu(false)} />}
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border bg-bg/85 px-4 py-3 backdrop-blur lg:px-8">
-            <div className="flex items-center gap-3">
-              <button className="rounded-lg border border-border px-2.5 py-1.5 text-sm lg:hidden" onClick={() => setMenu(true)} aria-label="תפריט">
-                ☰
+          <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border bg-bg/85 px-3 py-2.5 backdrop-blur sm:px-4 lg:px-8">
+            <div className="flex min-w-0 items-center gap-3">
+              <button className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border text-muted hover:text-text lg:hidden" onClick={() => setMenu(true)} aria-label="תפריט">
+                <Icon name="menu" size={16} />
               </button>
-              <div className="text-sm">
-                <span className="font-semibold">{me.workspace.name}</span>
-                <span className="ms-2 text-xs text-muted">{ROLE_HE[me.workspace.role]}</span>
+              <div className="min-w-0 text-sm">
+                <div className="truncate font-semibold">{me.workspace.name}</div>
+                <div className="text-xs text-muted sm:hidden">{ROLE_HE[me.workspace.role]}</div>
               </div>
+              <span className="hidden text-xs text-muted sm:inline">{ROLE_HE[me.workspace.role]}</span>
             </div>
-            <div className="flex items-center gap-2">
-              <Badge tone={me.ai.live ? "success" : "warning"} icon>
+            <div className="flex shrink-0 items-center gap-2">
+              <Badge tone={me.ai.live ? "success" : "warning"} icon className="hidden md:inline-flex">
                 {me.ai.live ? "AI מחובר" : "מצב הדגמה"}
               </Badge>
-              <Link href="/missions/new" className="hidden rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-bg hover:brightness-110 sm:inline-block">
+              <Link href="/missions/new" className="hidden rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-on-primary hover:brightness-110 sm:inline-block">
                 + משימה חדשה
               </Link>
+              <ThemeToggle />
               <Notifications />
               <button
-                className="rounded-lg px-3 py-1.5 text-sm text-muted hover:bg-surface2 hover:text-text"
+                className="rounded-lg px-2 py-1.5 text-sm text-muted hover:bg-surface2 hover:text-text sm:px-3"
                 title={me.user.email}
                 onClick={async () => {
                   await post("/auth/logout").catch(() => null);
@@ -265,7 +274,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </header>
           {me.user.email_verified === false && <VerifyEmailBanner email={me.user.email} />}
-          <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 lg:px-8">{children}</main>
+          <main className="mx-auto w-full min-w-0 max-w-[1400px] flex-1 px-3 py-5 sm:px-4 sm:py-6 lg:px-8">{children}</main>
         </div>
       </div>
     </SessionCtx.Provider>

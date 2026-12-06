@@ -32,6 +32,7 @@ An AI operating environment: you give a goal in plain language, NEXUS plans it i
 | **אימות דו-שלבי** | TOTP עם QR לאפליקציית אימות + קודי שחזור חד-פעמיים; בעלים יכול לחייב לכל הצוות; איפוס סיסמה במייל |
 | **חשבון ונתונים** | אימות מייל, ניהול צוות והעברת בעלות, ייצוא מלא של הנתונים (JSON), מחיקת חשבון |
 | **חיוב ומנוי** | Stripe Checkout + פורטל לקוח + Webhooks חתומים; תוכניות Free/Pro/Business עם תקרת AI וגודל צוות |
+| **עיצוב וחוויה** | דף נחיתה ציבורי (`/welcome`) עם מחירים ושאלות נפוצות, מצב בהיר/כהה/לפי המערכת, גופן Rubik, אייקונים אחידים, חלונות אישור למחיקה, מותאם לנייד (RTL) |
 | **מוכן לייצור** | HTTPS אוטומטי (Caddy), גיבוי יומי מאומת + שחזור, ניטור שגיאות (Sentry), בדיקת עומס, דפי תנאי שימוש ופרטיות |
 
 Launch checklist (what is done, what needs you): [`docs/market-readiness.md`](docs/market-readiness.md). Architecture, policies and runbooks: see [`docs/`](docs/). MVP status, roadmap, risk register and KPIs: [`docs/roadmap.md`](docs/roadmap.md).

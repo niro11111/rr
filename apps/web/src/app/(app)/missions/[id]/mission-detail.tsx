@@ -6,7 +6,7 @@ import { ApprovalCard } from "@/components/approval-card";
 import { ArtifactViewer } from "@/components/artifact-viewer";
 import { Markdown } from "@/components/markdown";
 import { useCan } from "@/components/shell";
-import { Badge, Button, Card, Empty, ErrorBox, Loading, Meter, Mono, Notice, PageHeader, StatusBadge, Tabs } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorBox, Loading, Meter, Mono, Notice, PageHeader, StatusBadge, Tabs, useConfirm } from "@/components/ui";
 import { api, post } from "@/lib/api";
 import { useAction, useApi } from "@/lib/hooks";
 import { ACTION_HE, CONF_HE, ENGINE_HE, he, PRIORITY_HE, usd, when } from "@/lib/i18n";
@@ -23,6 +23,7 @@ export function MissionDetail({ params }: { params: Promise<{ id: string }> }) {
   const [artifact, setArtifact] = useState<string | null>(null);
   const can = useCan("operator");
   const act = useAction();
+  const [confirmDialog, ask] = useConfirm();
 
   if (loading && !data) return <Loading />;
   if (error && !data) return <ErrorBox error={error} />;
@@ -48,6 +49,7 @@ export function MissionDetail({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       <PageHeader
         title={`#${m.number} · ${m.title}`}
         subtitle={m.objective}
@@ -79,8 +81,8 @@ export function MissionDetail({ params }: { params: Promise<{ id: string }> }) {
                 size="sm"
                 variant="danger"
                 busy={act.busy}
-                onClick={() => {
-                  if (confirm("לבטל את המשימה? משימות-משנה פתוחות יבוטלו.")) control("cancel");
+                onClick={async () => {
+                  if (await ask({ title: "לבטל את המשימה?", body: "משימות-משנה פתוחות יבוטלו. תוצרים שכבר נוצרו נשמרים.", confirmLabel: "בטל משימה" })) control("cancel");
                 }}
               >
                 ✕ בטל

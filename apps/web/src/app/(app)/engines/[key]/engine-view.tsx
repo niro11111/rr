@@ -65,8 +65,8 @@ export function EngineView({ engineKey }: { engineKey: string }) {
                 <Field label={QUICK[engineKey]?.label ?? "משימה"}>
                   <Textarea required minLength={5} rows={3} value={text} onChange={(x) => setText(x.target.value)} placeholder={QUICK[engineKey]?.placeholder} />
                 </Field>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs text-muted">NEXUS יבנה תוכנית ויבקש אישור לפני ביצוע. לאפשרויות מלאות (תקציב, מגבלות) — <Link href="/missions/new" className="text-primary hover:underline">טופס מלא</Link>.</span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="min-w-0 flex-1 text-xs text-muted">NEXUS יבנה תוכנית ויבקש אישור לפני ביצוע. לאפשרויות מלאות (תקציב, מגבלות) — <Link href="/missions/new" className="text-primary hover:underline">טופס מלא</Link>.</span>
                   <Button variant="primary" type="submit" busy={act.busy}>
                     התחל
                   </Button>
@@ -87,7 +87,7 @@ export function EngineView({ engineKey }: { engineKey: string }) {
                 {missions.data.items.map((m: any) => (
                   <li key={m.id}>
                     <Link href={`/missions/${m.id}`} className="flex items-center justify-between gap-3 py-2.5 hover:text-primary">
-                      <span className="truncate text-sm">
+                      <span className="min-w-0 truncate text-sm">
                         <span className="text-muted">#{m.number}</span> {m.title}
                       </span>
                       <span className="flex shrink-0 items-center gap-2 text-xs text-muted">

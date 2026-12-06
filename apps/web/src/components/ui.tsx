@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, Ref, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { errorText } from "@/lib/api";
 import { STATUS_HE, statusTone, type Tone } from "@/lib/i18n";
 
@@ -14,7 +15,7 @@ export function Card({ title, actions, children, className, pad = true }: { titl
     <section className={cx("min-w-0 rounded-2xl border border-border bg-surface", className)}>
       {(title || actions) && (
         <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
-          <h2 className="text-sm font-semibold text-text">{title}</h2>
+          <h2 className="text-[15px] font-semibold text-text">{title}</h2>
           <div className="flex items-center gap-2">{actions}</div>
         </header>
       )}
@@ -52,16 +53,23 @@ export function StatusBadge({ status }: { status: string }) {
   );
 }
 
-type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "ghost" | "danger"; size?: "sm" | "md"; busy?: boolean };
+type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: "primary" | "secondary" | "ghost" | "danger" | "danger-solid";
+  size?: "sm" | "md";
+  busy?: boolean;
+  ref?: Ref<HTMLButtonElement>;
+};
 
 export function Button({ variant = "secondary", size = "md", busy, className, children, disabled, ...rest }: BtnProps) {
   const v = {
-    primary: "bg-primary text-bg hover:brightness-110 font-semibold",
+    primary: "bg-primary text-on-primary hover:brightness-110 font-semibold",
     secondary: "bg-surface2 text-text border border-border hover:border-primary/50",
     ghost: "text-muted hover:text-text hover:bg-surface2",
     danger: "bg-danger/15 text-danger border border-danger/40 hover:bg-danger/25",
+    "danger-solid": "bg-danger text-on-primary font-semibold hover:brightness-110",
   }[variant];
   const s = size === "sm" ? "px-2.5 py-1 text-xs" : "px-4 py-2 text-sm";
+  // focus-visible ring comes from globals.css
   return (
     <button {...rest} disabled={disabled || busy} className={cx("inline-flex items-center justify-center gap-2 rounded-lg transition disabled:cursor-not-allowed disabled:opacity-50", v, s, className)}>
       {busy && <span className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden />}
@@ -71,7 +79,7 @@ export function Button({ variant = "secondary", size = "md", busy, className, ch
 }
 
 export function LinkButton({ href, children, variant = "secondary" }: { href: string; children: ReactNode; variant?: "primary" | "secondary" }) {
-  const v = variant === "primary" ? "bg-primary text-bg font-semibold hover:brightness-110" : "bg-surface2 text-text border border-border hover:border-primary/50";
+  const v = variant === "primary" ? "bg-primary text-on-primary font-semibold hover:brightness-110" : "bg-surface2 text-text border border-border hover:border-primary/50";
   return (
     <Link href={href} className={cx("inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm transition", v)}>
       {children}
@@ -120,8 +128,8 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-bold text-text">{title}</h1>
-        {subtitle && <p className="mt-1 max-w-3xl text-sm text-muted">{subtitle}</p>}
+        <h1 className="text-2xl font-bold tracking-tight text-text sm:text-[1.7rem]">{title}</h1>
+        {subtitle && <p className="mt-1.5 max-w-3xl text-[15px] leading-relaxed text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -213,7 +221,7 @@ export function Table({ head, children }: { head: ReactNode[]; children: ReactNo
 export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 pt-16" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 pt-16 backdrop-blur-[2px]" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={title} className={cx("w-full rounded-2xl border border-border bg-surface shadow-2xl", wide ? "max-w-4xl" : "max-w-xl")} onClick={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between border-b border-border px-5 py-3">
           <h2 className="font-semibold">{title}</h2>
@@ -237,5 +245,66 @@ export function DemoNotice({ ai }: { ai?: { live: boolean } | null }) {
     <Notice tone="warning">
       ! מצב הדגמה: לא הוגדר מפתח Anthropic בשרת, ולכן התוצרים הם דוגמה מסומנת ולא מחקר אמיתי. ראה <Link className="underline" href="/integrations">אינטגרציות</Link>.
     </Notice>
+  );
+}
+
+type ConfirmOpts = { title: string; body?: ReactNode; confirmLabel?: string; danger?: boolean };
+
+/** Styled replacement for window.confirm. Usage: const [dialog, ask] = useConfirm(); if (await ask({...})) …; render {dialog}. */
+export function useConfirm(): [ReactNode, (o: ConfirmOpts) => Promise<boolean>] {
+  const [opts, setOpts] = useState<ConfirmOpts | null>(null);
+  const resolver = useRef<((v: boolean) => void) | null>(null);
+  const ask = useCallback(
+    (o: ConfirmOpts) =>
+      new Promise<boolean>((resolve) => {
+        resolver.current = resolve;
+        setOpts(o);
+      }),
+    [],
+  );
+  const close = (v: boolean) => {
+    resolver.current?.(v);
+    resolver.current = null;
+    setOpts(null);
+  };
+  return [opts ? <ConfirmDialog {...opts} onClose={close} /> : null, ask];
+}
+
+function ConfirmDialog({ title, body, confirmLabel = "אישור", danger = true, onClose }: ConfirmOpts & { onClose: (v: boolean) => void }) {
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    confirmRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]" onClick={() => onClose(false)}>
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="confirm-title"
+        className={cx("w-full max-w-md rounded-2xl border bg-surface p-5 shadow-2xl", danger ? "border-danger/40" : "border-border")}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex gap-3">
+          <span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base font-bold", danger ? "bg-danger/15 text-danger" : "bg-primary/15 text-primary")} aria-hidden>
+            !
+          </span>
+          <div className="min-w-0">
+            <h2 id="confirm-title" className="font-semibold">
+              {title}
+            </h2>
+            {body && <div className="mt-1.5 text-sm leading-relaxed text-muted">{body}</div>}
+          </div>
+        </div>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button onClick={() => onClose(false)}>ביטול</Button>
+          <Button ref={confirmRef} variant={danger ? "danger-solid" : "primary"} onClick={() => onClose(true)}>
+            {confirmLabel}
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }

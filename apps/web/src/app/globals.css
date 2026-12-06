@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
-/* Design tokens — Blueprint §15 (dark command-center theme). */
+/* Design tokens — Blueprint §15. Dark command-center theme by default; [data-theme="light"] below.
+   Every color in the UI comes from these variables, so a theme is just a different set of values. */
 @theme {
   --color-bg: #0b1220;
   --color-surface: #121d2d;
@@ -13,16 +14,44 @@
   --color-success: #4bd49a;
   --color-warning: #f5b95e;
   --color-danger: #f06d7a;
+  /* Text/icon color on a solid primary (or danger) fill. */
+  --color-on-primary: #0b1220;
   /* Validated categorical chart series for the dark surface: teal, violet, pink. */
   --color-series1: #2aaea3;
   --color-series2: #9b8afb;
   --color-series3: #e0759a;
-  --font-sans: "Rubik", "Assistant", "Segoe UI", "Noto Sans Hebrew", "Arial Hebrew", Arial, system-ui, sans-serif;
+  --font-sans: var(--font-rubik), "Rubik", "Assistant", "Segoe UI", "Noto Sans Hebrew", "Arial Hebrew", Arial, system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 }
 
 :root {
   color-scheme: dark;
+}
+
+/* Light theme: cool tinted neutrals matching the navy brand; accents darkened to keep WCAG AA (≥4.5:1)
+   on white and on the tinted surfaces. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-bg: #f4f6fa;
+  --color-surface: #ffffff;
+  --color-surface2: #edf1f6;
+  --color-border: #d8e0ea;
+  --color-text: #0f1b2d;
+  --color-muted: #56667a;
+  --color-primary: #0a756d;
+  --color-secondary: #5b48d6;
+  --color-success: #0f7a52;
+  --color-warning: #9a5a00;
+  --color-danger: #c42b3b;
+  --color-on-primary: #ffffff;
+  --color-series1: #0f8f85;
+  --color-series2: #6e5ce6;
+  --color-series3: #c94374;
+}
+
+/* Softer elevation in the light theme so cards don't float on flat white. */
+:root[data-theme="light"] section.rounded-2xl {
+  box-shadow: 0 1px 2px rgb(15 27 45 / 0.04), 0 1px 3px rgb(15 27 45 / 0.06);
 }
 
 html,
@@ -70,4 +99,10 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
+}
+
+/* Grid and flex children default to min-width:auto, so one long word or table pushes the page
+   wider than a phone screen. Let them shrink; wide content scrolls inside its own container. */
+.grid > * {
+  min-width: 0;
 }
